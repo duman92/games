@@ -17,7 +17,7 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
 .bar i{display:block;height:100%;width:0;background:var(--cy)}
 .meta{display:flex;justify-content:space-between;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
 .stage{flex:1;display:grid;place-items:center;position:relative}
-.pad,.ring{grid-area:1/1;width:min(74vw,40dvh);aspect-ratio:1;border-radius:50%}
+.pad,.ring{grid-area:1/1;width:min(72vw,34dvh);aspect-ratio:1;border-radius:50%}
 .pad{background:radial-gradient(circle at 50% 35%,var(--hot),var(--hot2));box-shadow:0 10px 0 #a33a08,0 0 60px rgba(255,140,30,.25);
   font-family:Bungee,Impact,sans-serif;font-size:clamp(40px,12vw,64px);color:#2a1300;touch-action:none}
 .pad.down{transform:translateY(6px) scale(.97);box-shadow:0 4px 0 #a33a08,0 0 90px rgba(255,160,40,.55)}
@@ -52,6 +52,7 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
   <div class="stage"><div class="ring" id="ring"></div><button class="pad" id="pad">ЖМИ</button><div class="end hide" id="end">Конец! Жми «Сначала»</div></div>
   <button class="mic" id="mic"><span id="micT">Повторялка: выкл</span><i id="lvl"></i></button>
   <p class="msg hide" id="msg"></p>
+  <label class="size"><span>Слух</span><input type="range" id="sens" min="1" max="10" step="1" value="7"><b id="sensV"></b></label>
   <label class="size"><span>Шаг</span><input type="range" id="size" min="0.2" max="1.2" step="0.05" value="0.45"><b id="sizeV"></b></label>
   <label class="size"><span>Шлейф</span><input type="range" id="tail" min="0.2" max="3" step="0.1" value="1.2"><b id="tailV"></b></label>
   <div class="ctl"><button class="btn" id="restart">Сначала</button><label class="btn">Другая песня<input type="file" id="file2"></label></div>
@@ -67,13 +68,16 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
 {
 const $=id=>document.getElementById(id);
 const hopS=0.01;
-let ctx=null,buf=null,E=null,seg=[],lock=null;
+let ctx=null,master=null,buf=null,E=null,seg=[],lock=null;
 let src=null,gn=null,playing=false,tStart=0,pStart=0,paused=0,target=0,fadeT=0,fadeL=1,tok=0,timer=null,raf=0;
 
 function unlock(){
   if(!ctx){
     try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
     ctx=new (window.AudioContext||window.webkitAudioContext)();
+    master=ctx.createDynamicsCompressor();
+    master.threshold.value=-8;master.knee.value=6;master.ratio.value=8;master.attack.value=0.003;master.release.value=0.15;
+    master.connect(ctx.destination);
   }
   if(ctx.state!=='running')ctx.resume();
   const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0);
@@ -136,7 +140,7 @@ function press(){
   if(was&&target>p+0.02){const j=nextSeg(target);target=Math.min(j<0?target:seg[j][1],cap)}
   else target=seg[k][1];
   if(!was){
-    src=ctx.createBufferSource();src.buffer=buf;gn=ctx.createGain();src.connect(gn);gn.connect(ctx.destination);
+    src=ctx.createBufferSource();src.buffer=buf;gn=ctx.createGain();src.connect(gn);gn.connect(master);
     gn.gain.setValueAtTime(0,now);gn.gain.linearRampToValueAtTime(1,now+0.015);
     src.start(now,p);tStart=now;pStart=p;playing=true;
   }else{
@@ -161,9 +165,10 @@ function loop(){render();raf=playing?requestAnimationFrame(loop):0}
 function labels(){$('sizeV').textContent=(+$('size').value).toFixed(2)+' с';$('tailV').textContent=(+$('tail').value).toFixed(1)+' с'}
 
 // --- Повторялка: слушает микрофон, ловит фразу, повторяет её писклявым голосом (как Talking Tom)
-const RATE=1.6,PRE=0.35,HANG=0.8,MAXL=6;
-let mic=null,micState='',ring=[],ringLen=0,rec=null,noise=0.005,loud=0,quiet=0,busyUntil=0,level=0;
-const TXT={off:'Повторялка: выкл',listen:'Говори — я слушаю',rec:'Записываю…',talk:'Повторяю…',song:'Жду, пока затихнет песня'};
+// Пишет и под музыку: песню из динамика гасит эхоподавление iPhone, остаток — плавающий порог (ползунок «Слух»)
+const RATE=1.6,PRE=0.35,HANG=0.6,MAXL=4;
+let mic=null,micState='',ring=[],ringLen=0,rec=null,noise=0.005,loud=0,quiet=0,talkUntil=0,level=0,mult=3.5;
+const TXT={off:'Повторялка: выкл',listen:'Говори — я слушаю',rec:'Записываю…',talk:'Повторяю…'};
 function setMic(s){
   if(s===micState)return;micState=s;
   $('micT').textContent=TXT[s];
@@ -201,23 +206,21 @@ function onChunk(e){
   const d=new Float32Array(e.inputBuffer.getChannelData(0)),sr=ctx.sampleRate;
   let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];
   const r=Math.sqrt(s/d.length),now=ctx.currentTime;level=r;
-  const songOn=playing&&gainAt(now)>0.02;
-  if(songOn||now<busyUntil){rec=null;ring=[];ringLen=0;loud=0;setMic(songOn?'song':'talk');return}
-  if(!rec)noise=noise*0.97+Math.min(r,noise*2)*0.03;
-  const thr=Math.max(0.012,noise*3.5);
+  noise+=(r-noise)*(r<noise?0.2:r<noise*3?0.01:0.0007); // уровень фона: быстро вниз, медленно вверх, громкий голос его почти не поднимает
+  const thr=Math.max(0.012,noise*mult)*(now<talkUntil+0.2?1.2:1);
   if(!rec){
     ring.push(d);ringLen+=d.length;
     while(ring.length>1&&ringLen-ring[0].length>PRE*sr)ringLen-=ring.shift().length;
     loud=r>thr?loud+1:0;
     if(loud>=2){rec={chunks:ring,len:ringLen,v:2*d.length};ring=[];ringLen=0;quiet=0;setMic('rec')}
-    else setMic('listen');
+    else setMic(now<talkUntil?'talk':'listen');
   }else{
     rec.chunks.push(d);rec.len+=d.length;
     quiet=r<thr*0.7?quiet+1:0;if(r>thr)rec.v+=d.length;
     const silent=quiet*d.length/sr;
     if(silent>=HANG||rec.len/sr>=MAXL){
       const got=rec;rec=null;loud=0;
-      if(got.v/sr>=0.3)repeat(got,Math.floor((silent-0.15)*sr));else setMic('listen');
+      if(got.v/sr>=0.3)repeat(got,Math.floor((silent-0.15)*sr));else setMic(now<talkUntil?'talk':'listen');
     }
   }
 }
@@ -228,12 +231,14 @@ function repeat(r,trim){
   let pk=0;for(let i=0;i<len;i++)pk=Math.max(pk,Math.abs(o[i]));
   const k=pk>0?Math.min(8,0.9/pk):1,f=Math.min(len>>1,Math.floor(0.01*sr));
   for(let i=0;i<len;i++){let v=o[i]*k;if(i<f)v*=i/f;else if(i>len-f)v*=(len-i)/f;o[i]=v}
-  const s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=RATE;s.connect(ctx.destination);
-  const t=ctx.currentTime+0.05;s.start(t);
-  busyUntil=t+len/sr/RATE+0.35;setMic('talk');
+  const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=b;s.playbackRate.value=RATE;g.gain.value=1.2;s.connect(g);g.connect(master);
+  const t=Math.max(ctx.currentTime+0.05,talkUntil);s.start(t);
+  talkUntil=t+len/sr/RATE;if(!rec)setMic('talk');
 }
 $('mic').addEventListener('click',()=>{if(mic)micOff();else micOn()});
-setInterval(()=>{$('lvl').style.width=(mic?Math.min(100,level*600):0)+'%';if(mic&&micState==='talk'&&ctx.currentTime>=busyUntil&&!(playing&&gainAt(ctx.currentTime)>0.02))setMic('listen')},80);
+const sensUpd=()=>{const v=+$('sens').value;mult=8-(v-1)*6/9;$('sensV').textContent=v};
+$('sens').addEventListener('input',sensUpd);sensUpd();
+setInterval(()=>{$('lvl').style.width=(mic?Math.min(100,level*600):0)+'%';if(mic&&!rec&&micState==='talk'&&ctx.currentTime>=talkUntil)setMic('listen')},80);
 
 const pad=$('pad'),ring_=$('ring');
 pad.addEventListener('pointerdown',e=>{
