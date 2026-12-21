@@ -17,7 +17,7 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
 .bar i{display:block;height:100%;width:0;background:var(--cy)}
 .meta{display:flex;justify-content:space-between;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
 .stage{flex:1;display:grid;place-items:center;position:relative}
-.pad,.ring{grid-area:1/1;width:min(72vw,34dvh);aspect-ratio:1;border-radius:50%}
+.pad,.ring{grid-area:1/1;width:min(70vw,30dvh);aspect-ratio:1;border-radius:50%}
 .pad{background:radial-gradient(circle at 50% 35%,var(--hot),var(--hot2));box-shadow:0 10px 0 #a33a08,0 0 60px rgba(255,140,30,.25);
   font-family:Bungee,Impact,sans-serif;font-size:clamp(40px,12vw,64px);color:#2a1300;touch-action:none}
 .pad.down{transform:translateY(6px) scale(.97);box-shadow:0 4px 0 #a33a08,0 0 90px rgba(255,160,40,.55)}
@@ -30,6 +30,9 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
 .mic.on{background:#16443f;box-shadow:inset 0 0 0 2px var(--cy)}
 .mic.rec{background:#5a1a22;box-shadow:inset 0 0 0 2px #ff5a6e}
 .mic i{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--cy)}
+.voices{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.vc{height:44px;border-radius:12px;background:var(--card);font-weight:700;font-size:15px;opacity:.55}
+.vc.on{opacity:1;box-shadow:inset 0 0 0 2px var(--cy)}
 .msg{margin:0;color:#ffb3b3;font-size:14px;text-align:center}
 .size{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14px}
 .size input{flex:1;accent-color:var(--cy);height:36px}
@@ -51,6 +54,7 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
   <div class="meta"><span id="tm">0:00</span><span id="tot">0:00</span></div>
   <div class="stage"><div class="ring" id="ring"></div><button class="pad" id="pad">ЖМИ</button><div class="end hide" id="end">Конец! Жми «Сначала»</div></div>
   <button class="mic" id="mic"><span id="micT">Повторялка: выкл</span><i id="lvl"></i></button>
+  <div class="voices"><button class="vc" data-r="1">Обычный</button><button class="vc" data-r="1.6">Писклявый</button><button class="vc" data-r="0.7">Низкий</button></div>
   <p class="msg hide" id="msg"></p>
   <label class="size"><span>Слух</span><input type="range" id="sens" min="1" max="10" step="1" value="7"><b id="sensV"></b></label>
   <label class="size"><span>Шаг</span><input type="range" id="size" min="0.2" max="1.2" step="0.05" value="0.45"><b id="sizeV"></b></label>
@@ -166,7 +170,13 @@ function labels(){$('sizeV').textContent=(+$('size').value).toFixed(2)+' с';$('
 
 // --- Повторялка: слушает микрофон, ловит фразу, повторяет её писклявым голосом (как Talking Tom)
 // Пишет и под музыку: песню из динамика гасит эхоподавление iPhone, остаток — плавающий порог (ползунок «Слух»)
-const RATE=1.6,PRE=0.35,HANG=0.6,MAXL=4;
+const PRE=0.35,HANG=0.6,MAXL=4;
+let RATE=1.6; // голос повтора: 1 — обычный, 1.6 — писклявый, 0.7 — низкий
+try{const v=+localStorage.getItem('voice');if(v)RATE=v}catch(e){}
+document.querySelectorAll('.vc').forEach(b=>{
+  b.classList.toggle('on',+b.dataset.r===RATE);
+  b.addEventListener('click',()=>{RATE=+b.dataset.r;document.querySelectorAll('.vc').forEach(x=>x.classList.toggle('on',x===b));try{localStorage.setItem('voice',RATE)}catch(e){}});
+});
 let mic=null,micState='',ring=[],ringLen=0,rec=null,noise=0.005,loud=0,quiet=0,talkUntil=0,level=0,mult=3.5;
 const TXT={off:'Повторялка: выкл',listen:'Говори — я слушаю',rec:'Записываю…',talk:'Повторяю…'};
 function setMic(s){
