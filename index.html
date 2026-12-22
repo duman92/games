@@ -36,7 +36,9 @@ const G=[
   {href:'salut/',name:'Новогодний салют',txt:'Ночной город, ёлка и 7 видов салюта',tag:'Телефон',c:'#14234f',
    svg:'<g stroke="#ffd23f" stroke-width="3" stroke-linecap="round"><path d="M30 8v10M30 42v10M8 30h10M42 30h10M14 14l7 7M39 39l7 7M14 46l7-7M39 21l7-7"/></g><circle cx="30" cy="30" r="5" fill="#ff5e8a"/>'},
   {href:'salut-ozero/',name:'Салют над озером',txt:'Горы, лёд и бенгальский огонь пальцем',tag:'Телефон',c:'#2a6fb8',
-   svg:'<g stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M30 6v8M30 30v-6M18 12l5 5M42 12l-5 5M14 22h8M46 22h-8"/></g><path d="M4 44l14-12 10 8 10-10 18 14z" fill="#dcecff"/><path d="M6 52h48" stroke="#9fd0ff" stroke-width="3" stroke-linecap="round"/>'}
+   svg:'<g stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M30 6v8M30 30v-6M18 12l5 5M42 12l-5 5M14 22h8M46 22h-8"/></g><path d="M4 44l14-12 10 8 10-10 18 14z" fill="#dcecff"/><path d="M6 52h48" stroke="#9fd0ff" stroke-width="3" stroke-linecap="round"/>'},
+  {href:'pikap-3d/',name:'Пикап 3D',txt:'Красный пикап, трамплины и 12 ящиков на время',tag:'Компьютер · геймпад',c:'#8a2b22',
+   svg:'<path d="M6 34h8l6-12h16l4 8h12l2 4v8H6z" fill="#e0282e"/><path d="M23 25h10l3 6H20z" fill="#bfe3ff"/><circle cx="17" cy="43" r="6" fill="#222"/><circle cx="44" cy="43" r="6" fill="#222"/><circle cx="17" cy="43" r="2.5" fill="#aaa"/><circle cx="44" cy="43" r="2.5" fill="#aaa"/>'}
 ];
 document.getElementById('grid').innerHTML=G.map(g=>
   `<a class="card" href="${g.href}" style="--c:${g.c}${g.t?';--t:'+g.t:''}"><div class="ico"><svg viewBox="0 0 60 60" aria-hidden="true">${g.svg}</svg></div><div><b>${g.name}</b><span>${g.txt}</span><small>${g.tag}</small></div></a>`).join('');
