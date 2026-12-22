@@ -43,6 +43,15 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
 .start p{margin:0;color:var(--mut);max-width:32ch}
 .start .btn{width:min(80vw,320px);height:84px;font-size:22px;background:var(--red);color:#fff}
 .st{min-height:22px;color:var(--cy)!important;font-weight:700}
+.lib{width:min(80vw,320px);display:flex;flex-direction:column;gap:8px;max-height:38dvh;overflow-y:auto}
+.lib:empty{display:none}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 56px;gap:8px}
+.row button{height:60px;border-radius:14px;background:var(--card);font-weight:700;font-size:17px}
+.row .play{text-align:left;padding:0 16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row:first-child .play{background:var(--red);color:#fff}
+.row .del{font-size:26px;color:var(--mut)}
+.start .btn.sec{height:56px;font-size:17px;background:var(--card);color:var(--ink)}
+.back{height:52px;padding:0 24px;border-radius:14px;background:transparent;box-shadow:inset 0 0 0 2px var(--card);font-weight:700}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){.cell.hit,.cell.miss{animation:none}}
 </style></head><body>
@@ -56,14 +65,16 @@ button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
   </div>
   <label class="size"><span>Шаг</span><input type="range" id="size" min="0.2" max="1.2" step="0.05" value="0.45"><b id="sizeV"></b></label>
   <label class="size"><span>Шлейф</span><input type="range" id="tail" min="0.2" max="3" step="0.1" value="1.2"><b id="tailV"></b></label>
-  <div class="ctl"><button class="btn" id="restart">Сначала</button><label class="btn">Другая песня<input type="file" id="file2"></label></div>
+  <div class="ctl"><button class="btn" id="restart">Сначала</button><button class="btn" id="songs">Песни</button></div>
 </div>
 <div class="start" id="start">
   <h1>Лови красный</h1>
   <p>Выбери песню на телефоне. Жми на красный квадрат — песня играет, и красный прыгает в другое место. Серые не считаются.</p>
-  <label class="btn">Выбрать песню<input type="file" id="file"></label>
-  <p>Нужен скачанный файл: MP3, M4A. Песни из Spotify и YouTube не подойдут.</p>
+  <div class="lib" id="lib"></div>
+  <label class="btn" id="add">+ Добавить песню<input type="file" id="file"></label>
+  <p id="note">Песни сохраняются только на этом телефоне. Нужен скачанный файл: MP3, M4A.</p>
   <p class="st" id="st"></p>
+  <button class="back hide" id="back">Назад к игре</button>
 </div>
 <script>
 {
@@ -82,17 +93,61 @@ function unlock(){
   if(ctx.state!=='running')ctx.resume();
   const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0);
 }
-async function load(f){
-  if(!f)return;
-  $('start').classList.remove('hide');$('st').textContent='Готовлю песню…';
-  try{
-    unlock();
-    const ab=await f.arrayBuffer();
-    buf=await new Promise((res,rej)=>ctx.decodeAudioData(ab,res,rej));
-  }catch(e){$('st').textContent='Не получилось открыть файл. Попробуй MP3.';return}
-  $('song').textContent=f.name.replace(/\.[^.]+$/,'');
+// --- Песни на телефоне: выбранные файлы хранятся в памяти браузера (IndexedDB), общей для всех игр сайта
+const Lib=(()=>{
+  let dbp=null;
+  const open=()=>dbp||(dbp=new Promise((res,rej)=>{
+    if(!window.indexedDB)return rej(new Error('no idb'));
+    const r=indexedDB.open('songs',1);
+    r.onupgradeneeded=()=>{const db=r.result;db.createObjectStore('meta',{keyPath:'id',autoIncrement:true});db.createObjectStore('data')};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+  }));
+  const run=(stores,mode,fn)=>open().then(db=>new Promise((res,rej)=>{
+    const t=db.transaction(stores,mode);let out;
+    fn(t,v=>{out=v});
+    t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error||new Error('abort'));
+  }));
+  return{
+    add:(name,ab)=>run(['meta','data'],'readwrite',(t,set)=>{const r=t.objectStore('meta').add({name,at:Date.now(),size:ab.byteLength});r.onsuccess=()=>{set(r.result);t.objectStore('data').put(ab,r.result)}}),
+    list:()=>run(['meta'],'readonly',(t,set)=>{const r=t.objectStore('meta').getAll();r.onsuccess=()=>set(r.result)}),
+    get:id=>run(['data'],'readonly',(t,set)=>{const r=t.objectStore('data').get(id);r.onsuccess=()=>set(r.result)}),
+    del:id=>run(['meta','data'],'readwrite',t=>{t.objectStore('meta').delete(id);t.objectStore('data').delete(id)})
+  };
+})();
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function showLib(){
+  $('start').classList.remove('hide');$('back').classList.toggle('hide',!buf);
+  let items=[],ok=true;
+  try{items=await Lib.list()||[]}catch(e){ok=false}
+  const last=+lsGet('lastSong');
+  items.sort((a,b)=>(b.id===last)-(a.id===last)||b.at-a.at);
+  $('lib').innerHTML=items.map(s=>`<div class="row"><button class="play" data-id="${s.id}">${esc(s.name)}</button><button class="del" data-id="${s.id}" aria-label="Удалить песню">×</button></div>`).join('');
+  $('add').classList.toggle('sec',items.length>0);
+  $('note').textContent=ok?'Песни сохраняются только на этом телефоне. Нужен скачанный файл: MP3, M4A.':'Память песен здесь недоступна: песню придётся выбирать каждый раз.';
+}
+async function useData(name,ab){
+  $('st').textContent='Готовлю песню…';
+  try{buf=await new Promise((res,rej)=>ctx.decodeAudioData(ab,res,rej))}
+  catch(e){$('st').textContent='Не получилось открыть файл. Попробуй MP3.';return false}
+  $('song').textContent=name;
   halt();energy();build();paused=seg.length?seg[0][0]:0;
   $('st').textContent='';$('start').classList.add('hide');showHot();render();
+  return true;
+}
+async function load(f){
+  if(!f)return;
+  unlock();
+  let ab;try{ab=await f.arrayBuffer()}catch(e){$('st').textContent='Не получилось прочитать файл.';return}
+  const name=f.name.replace(/\.[^.]+$/,''),copy=ab.slice(0);
+  if(!await useData(name,ab))return;
+  try{const id=await Lib.add(name,copy);lsSet('lastSong',id)}catch(e){$('song').textContent=name+' (не сохранилась на телефоне)'}
+}
+async function playSaved(id,name){
+  unlock();$('st').textContent='Готовлю песню…';
+  let ab=null;try{ab=await Lib.get(id)}catch(e){}
+  if(!ab){$('st').textContent='Песня не нашлась, добавь её заново.';showLib();return}
+  if(await useData(name,ab))lsSet('lastSong',id);
 }
 // поиск ударов: рост громкости за 30 мс выше местного среднего
 function energy(){
@@ -187,11 +242,19 @@ $('restart').addEventListener('click',()=>{if(!buf)return;halt();paused=seg.leng
 $('size').addEventListener('input',labels);$('tail').addEventListener('input',labels);
 $('size').addEventListener('change',()=>{if(buf)build()});
 labels();showHot();
-['file','file2'].forEach(id=>{
-  const inp=$(id);
-  inp.addEventListener('click',unlock);
-  inp.addEventListener('change',()=>{load(inp.files[0]);inp.value=''});
+const inp=$('file');
+inp.addEventListener('click',unlock);
+inp.addEventListener('change',()=>{load(inp.files[0]);inp.value=''});
+$('lib').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-id]');if(!b)return;
+  const id=+b.dataset.id,row=b.closest('.row'),name=row.querySelector('.play').textContent;
+  if(b.classList.contains('play'))playSaved(id,name);
+  else if(confirm('Удалить песню «'+name+'» с телефона?'))Lib.del(id).then(showLib,showLib);
 });
+$('songs').addEventListener('click',showLib);
+$('back').addEventListener('click',()=>$('start').classList.add('hide'));
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+showLib();
 document.addEventListener('touchend',()=>{if(ctx&&ctx.state!=='running')ctx.resume()});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 }
