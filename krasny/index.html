@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Лови красный</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: игрушка — попал по красному, и песня играет; крупно и весело
+   IDEA: пульт «поймай огонёк» из четырёх пэдов
+   PICTURE: сетка 2×2 на пол-экрана, один пэд горит красным
+   COLOUR and TYPE: ночной синий, серые пэды, красный огонёк, бирюзовый прогресс; Bungee
+   LAYOUT: песня и прогресс сверху, сетка в центре, управление внизу */
+:root{color-scheme:dark;--bg:#10131f;--ink:#f3f4f8;--mut:#8b90a8;--red:#ff3b3b;--red2:#c4161c;--cy:#35e0d0;--card:#1c2133;--off:#2c3249}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 Inter,system-ui,sans-serif;overflow:hidden;touch-action:manipulation;overscroll-behavior:none}
+button,.btn{font:inherit;color:inherit;border:0;cursor:pointer}
+.app{height:100dvh;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:12px;
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.song{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:10px;border-radius:5px;background:var(--card);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--cy)}
+.meta{display:flex;justify-content:space-between;color:var(--mut);font-size:14px;font-variant-numeric:tabular-nums}
+.stage{flex:1;display:grid;place-items:center;position:relative}
+.grid{width:min(90vw,52dvh);aspect-ratio:1;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cell{border-radius:22px;background:var(--off);box-shadow:0 6px 0 #171b2b;touch-action:none}
+.cell.hot{background:radial-gradient(circle at 50% 35%,var(--red),var(--red2));box-shadow:0 6px 0 #6e0b0f,0 0 44px rgba(255,60,60,.4)}
+.cell.down{transform:translateY(4px);box-shadow:0 2px 0 #171b2b}
+.cell.hit{animation:hit .25s}
+@keyframes hit{0%{filter:brightness(2)}100%{filter:none}}
+.cell.miss{animation:sh .25s}
+@keyframes sh{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.cell:disabled{opacity:.35}
+.end{position:absolute;left:0;right:0;bottom:0;text-align:center;font-weight:700;color:var(--cy)}
+.size{display:flex;align-items:center;gap:12px;color:var(--mut);font-size:14px}
+.size input{flex:1;accent-color:var(--cy);height:40px}
+.size span{width:3.6em}.size b{width:4.2em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{position:relative;overflow:hidden;height:56px;border-radius:14px;background:var(--card);font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center}
+.btn input{position:absolute;inset:0;opacity:0;font-size:16px;cursor:pointer}
+.start{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px;text-align:center}
+.start h1{margin:0;font-family:Bungee,Impact,sans-serif;font-weight:400;font-size:clamp(32px,10vw,48px);line-height:1.05}
+.start p{margin:0;color:var(--mut);max-width:32ch}
+.start .btn{width:min(80vw,320px);height:84px;font-size:22px;background:var(--red);color:#fff}
+.st{min-height:22px;color:var(--cy)!important;font-weight:700}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){.cell.hit,.cell.miss{animation:none}}
+</style></head><body>
+<div class="app">
+  <div class="song" id="song">—</div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="meta"><span id="tm">0:00</span><span id="tot">0:00</span></div>
+  <div class="stage">
+    <div class="grid"><button class="cell" aria-label="Квадрат 1"></button><button class="cell" aria-label="Квадрат 2"></button><button class="cell" aria-label="Квадрат 3"></button><button class="cell" aria-label="Квадрат 4"></button></div>
+    <div class="end hide" id="end">Конец! Жми «Сначала»</div>
+  </div>
+  <label class="size"><span>Шаг</span><input type="range" id="size" min="0.2" max="1.2" step="0.05" value="0.45"><b id="sizeV"></b></label>
+  <label class="size"><span>Шлейф</span><input type="range" id="tail" min="0.2" max="3" step="0.1" value="1.2"><b id="tailV"></b></label>
+  <div class="ctl"><button class="btn" id="restart">Сначала</button><label class="btn">Другая песня<input type="file" id="file2"></label></div>
+</div>
+<div class="start" id="start">
+  <h1>Лови красный</h1>
+  <p>Выбери песню на телефоне. Жми на красный квадрат — песня играет, и красный прыгает в другое место. Серые не считаются.</p>
+  <label class="btn">Выбрать песню<input type="file" id="file"></label>
+  <p>Нужен скачанный файл: MP3, M4A. Песни из Spotify и YouTube не подойдут.</p>
+  <p class="st" id="st"></p>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const hopS=0.01;
+let ctx=null,buf=null,E=null,seg=[],lock=null;
+let src=null,gn=null,playing=false,tStart=0,pStart=0,paused=0,target=0,fadeT=0,fadeL=1,tok=0,timer=null,raf=0;
+const cells=[...document.querySelectorAll('.cell')];
+let hot=Math.floor(Math.random()*4);
+
+function unlock(){
+  if(!ctx){
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+  }
+  if(ctx.state!=='running')ctx.resume();
+  const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0);
+}
+async function load(f){
+  if(!f)return;
+  $('start').classList.remove('hide');$('st').textContent='Готовлю песню…';
+  try{
+    unlock();
+    const ab=await f.arrayBuffer();
+    buf=await new Promise((res,rej)=>ctx.decodeAudioData(ab,res,rej));
+  }catch(e){$('st').textContent='Не получилось открыть файл. Попробуй MP3.';return}
+  $('song').textContent=f.name.replace(/\.[^.]+$/,'');
+  halt();energy();build();paused=seg.length?seg[0][0]:0;
+  $('st').textContent='';$('start').classList.add('hide');showHot();render();
+}
+// поиск ударов: рост громкости за 30 мс выше местного среднего
+function energy(){
+  const sr=buf.sampleRate,hop=Math.round(sr*hopS),a=buf.getChannelData(0),b=buf.numberOfChannels>1?buf.getChannelData(1):a;
+  const n=Math.floor(a.length/hop);E=new Float32Array(n);
+  for(let i=0;i<n;i++){let s=0;for(let j=i*hop,k=j+hop;j<k;j++){const v=a[j]+b[j];s+=v*v}E[i]=Math.log(1e-10+s/hop)}
+}
+function build(){
+  const n=E.length,g=Math.round(+$('size').value/hopS),W=50,LOUD=-11;
+  const F=new Float32Array(n);for(let i=3;i<n;i++)F[i]=Math.max(0,E[i]-E[i-3]);
+  const P=new Float64Array(n+1);for(let i=0;i<n;i++)P[i+1]=P[i]+F[i];
+  const t=[];let last=-1e9;
+  for(let i=1;i<n-1;i++){
+    const lo=Math.max(0,i-W),hi=Math.min(n,i+W+1),m=(P[hi]-P[lo])/(hi-lo);
+    if(E[i]>LOUD&&F[i]>Math.max(0.8,m*1.6)&&F[i]>=F[i-1]&&F[i]>=F[i+1]&&i-last>=g){t.push(Math.max(0,(i-2)*hopS));last=i}
+  }
+  let first=0,lastSnd=n-1;
+  while(first<n&&E[first]<=LOUD)first++;
+  while(lastSnd>0&&E[lastSnd]<=LOUD)lastSnd--;
+  const start=first*hopS,end=Math.min(buf.duration,(lastSnd+20)*hopS);
+  if(!t.length||t[0]>start+0.05)t.unshift(start);
+  while(t.length&&t[t.length-1]>=end)t.pop();
+  t.push(end);
+  seg=[];
+  for(let k=0;k<t.length-1;k++){
+    const a=t[k],L=t[k+1]-a;if(L<0.03)continue;
+    if(L>1){const p=Math.ceil(L/0.5);for(let q=0;q<p;q++)seg.push([a+L*q/p,a+L*(q+1)/p])}
+    else seg.push([a,a+L]);
+  }
+}
+// непрерывное воспроизведение: попадание даёт песне доиграть до следующего удара, потом шлейф-затухание
+const songEnd=()=>seg.length?seg[seg.length-1][1]:0;
+const pos=()=>playing?pStart+(ctx.currentTime-tStart):paused;
+const nextSeg=p=>seg.findIndex(s=>s[1]>p+0.02);
+const gainAt=t=>t<fadeT?1:Math.max(0,1-(t-fadeT)/fadeL);
+function halt(){
+  tok++;clearTimeout(timer);
+  if(src){const t=ctx.currentTime,g=gn.gain;try{g.cancelScheduledValues(t);g.setValueAtTime(gainAt(t),t);g.linearRampToValueAtTime(0,t+0.02);src.stop(t+0.03)}catch(e){}}
+  src=null;playing=false;
+}
+function press(){
+  const now=ctx.currentTime,p=pos(),k=nextSeg(p);
+  if(k<0)return;
+  const cap=seg[Math.min(k+2,seg.length-1)][1];
+  const was=playing;
+  if(was&&target>p+0.02){const j=nextSeg(target);target=Math.min(j<0?target:seg[j][1],cap)}
+  else target=seg[k][1];
+  if(!was){
+    src=ctx.createBufferSource();src.buffer=buf;gn=ctx.createGain();src.connect(gn);gn.connect(ctx.destination);
+    gn.gain.setValueAtTime(0,now);gn.gain.linearRampToValueAtTime(1,now+0.015);
+    src.start(now,p);tStart=now;pStart=p;playing=true;
+  }else{
+    const g=gn.gain,c=gainAt(now);g.cancelScheduledValues(now);g.setValueAtTime(c,now);g.linearRampToValueAtTime(1,now+0.02);
+  }
+  fadeL=+$('tail').value;
+  fadeT=Math.max(now+0.03,tStart+(target-pStart));
+  gn.gain.setValueAtTime(1,fadeT);gn.gain.linearRampToValueAtTime(0,fadeT+fadeL);
+  const my=++tok,s=src;clearTimeout(timer);
+  timer=setTimeout(()=>{if(my!==tok)return;try{s.stop()}catch(e){}src=null;playing=false;paused=target;render()},(fadeT+fadeL-now)*1000+40);
+  if(!raf)loop();
+}
+const fmt=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+function render(){
+  if(!buf)return;
+  const p=Math.min(pos(),buf.duration),done=!playing&&paused>=songEnd()-0.02;
+  $('tm').textContent=fmt(p);$('tot').textContent=fmt(buf.duration);
+  $('prog').style.width=(p/buf.duration*100)+'%';
+  $('end').classList.toggle('hide',!done);cells.forEach(c=>c.disabled=done);
+}
+function loop(){render();raf=playing?requestAnimationFrame(loop):0}
+function labels(){$('sizeV').textContent=(+$('size').value).toFixed(2)+' с';$('tailV').textContent=(+$('tail').value).toFixed(1)+' с'}
+// квадраты: играет только красный, после попадания красный прыгает в другой случайный квадрат
+function showHot(){cells.forEach((c,i)=>c.classList.toggle('hot',i===hot))}
+function moveHot(){let n;do{n=Math.floor(Math.random()*4)}while(n===hot);hot=n;showHot()}
+function anim(c,k){c.classList.remove('hit','miss');void c.offsetWidth;c.classList.add(k)}
+cells.forEach((c,i)=>{
+  c.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    if(!buf)return;
+    if(ctx.state!=='running')ctx.resume();
+    c.classList.add('down');
+    if(i===hot){press();anim(c,'hit');moveHot()}
+    else anim(c,'miss');
+  });
+  ['pointerup','pointercancel','pointerleave'].forEach(ev=>c.addEventListener(ev,()=>c.classList.remove('down')));
+  c.addEventListener('click',()=>{
+    if(ctx&&ctx.state!=='running')ctx.resume();
+    if(!lock&&navigator.wakeLock)navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>lock=null)}).catch(()=>{});
+  });
+});
+$('restart').addEventListener('click',()=>{if(!buf)return;halt();paused=seg.length?seg[0][0]:0;render()});
+$('size').addEventListener('input',labels);$('tail').addEventListener('input',labels);
+$('size').addEventListener('change',()=>{if(buf)build()});
+labels();showHot();
+['file','file2'].forEach(id=>{
+  const inp=$(id);
+  inp.addEventListener('click',unlock);
+  inp.addEventListener('change',()=>{load(inp.files[0]);inp.value=''});
+});
+document.addEventListener('touchend',()=>{if(ctx&&ctx.state!=='running')ctx.resume()});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+}
+</script>
+</body></html>

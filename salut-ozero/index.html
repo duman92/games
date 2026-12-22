@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Салют над озером</title>
+<meta name="claude:search" content="Детская игра-салют над замёрзшим озером в горах: фейерверки отражаются во льду, после взрывов остаётся дым. Кнопки: пальма, матрёшка, вертушки, снежинка, фонтан на льду, петарды и финал. Тап по небу — ракета, тап по льду — фонтан, если водить пальцем — бенгальский огонь. Звук синтезирован: горное эхо, треск, жужжание, хрустальный звон.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--night:#03051a;--ice:#dcecff;--ink:#f4f8ff;--navy:#14234f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--night);color:var(--ink);font:16px/1.4 Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+button{font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body ontouchstart="">
+<style>
+#stage{position:relative;flex:1;overflow:hidden;touch-action:none;background:var(--night)}
+#scene{position:absolute;inset:0}
+#scene canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#glow{filter:blur(5px);mix-blend-mode:screen;opacity:.9}
+#top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 0;pointer-events:none}
+#count{font-weight:800;font-size:16px;padding:7px 14px;border-radius:99px;background:rgba(220,236,255,.14);color:#e7f2ff}
+#mute{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:0;background:rgba(220,236,255,.14);color:var(--ink);display:grid;place-items:center}
+#mute svg{width:24px;height:24px}
+#hint{position:absolute;left:12px;right:12px;top:calc(62px + env(safe-area-inset-top));text-align:center;font-weight:800;font-size:16px;opacity:0;transition:opacity .8s;pointer-events:none;text-shadow:0 1px 8px #000}
+#hint.on{opacity:.95}
+#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;padding:20px;text-align:center;background:rgba(2,4,20,.42);transition:opacity .5s}
+#start.hide{opacity:0;pointer-events:none}
+#start h1{margin:0;font-weight:900;font-size:clamp(34px,8.5vw,52px);line-height:1.05;color:#eaf5ff;text-shadow:0 0 26px rgba(120,190,255,.6)}
+#start p{margin:0;font-size:17px;font-weight:700;max-width:22em;opacity:.92}
+#go{margin-top:6px;border:0;border-radius:99px;padding:15px 42px;min-height:60px;font-size:24px;font-weight:900;color:var(--navy);background:#bfe3ff;box-shadow:inset 0 -6px 0 rgba(20,35,80,.18),0 0 40px rgba(140,200,255,.5)}
+#go:active{transform:translateY(3px)}
+</style>
+<main id="stage">
+  <div id="scene">
+    <canvas id="bg"></canvas>
+    <canvas id="smoke"></canvas>
+    <canvas id="fx"></canvas>
+    <canvas id="glow"></canvas>
+    <canvas id="refl"></canvas>
+    <canvas id="fg"></canvas>
+  </div>
+  <div id="top">
+    <div id="count">Салютов: 0</div>
+    <button id="mute" aria-label="Выключить звук"></button>
+  </div>
+  <div id="hint">Води пальцем по небу — бенгальский огонь</div>
+  <div id="start">
+    <h1>Салют над озером</h1>
+    <p>Тапай по небу и по льду. Води пальцем — будет бенгальский огонь.</p>
+    <button id="go">Поехали!</button>
+  </div>
+</main>
+<style>
+#panel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 4px;padding:10px 8px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#e8f3ff,#cfe2fa)}
+#panel button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0;color:var(--navy);font-weight:800;font-size:13px;white-space:nowrap}
+#panel i{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--c);box-shadow:inset 0 -4px 0 rgba(0,0,0,.2),inset 0 3px 0 rgba(255,255,255,.35),0 3px 8px rgba(20,35,80,.25);transition:transform .08s}
+#panel svg{width:30px;height:30px;overflow:visible}
+#panel button:active i,#panel button.hit i{transform:scale(.88)}
+#panel .fin{grid-column:span 2;flex-direction:row;justify-content:center;gap:10px;align-self:center;height:58px;border-radius:99px;background:#e0322c;color:#fff;font-size:22px;font-weight:900;box-shadow:inset 0 -5px 0 rgba(0,0,0,.22),0 3px 8px rgba(20,35,80,.3);transition:transform .08s}
+#panel .fin:active,#panel .fin.hit{transform:translateY(3px) scale(.97)}
+#panel button:focus-visible,#mute:focus-visible,#go:focus-visible{outline:3px solid #3a8dff;outline-offset:2px;border-radius:12px}
+@media (min-width:760px){#panel{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media (orientation:landscape) and (max-height:520px){#panel{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;padding-top:6px}#panel i{width:40px;height:40px}#panel i svg{width:22px;height:22px}#panel button{font-size:11px}#panel .fin{height:46px;font-size:17px}}
+</style>
+<nav id="panel" aria-label="Салюты">
+  <button data-t="palm"><i style="--c:#ff8a1f"><svg viewBox="-18 -18 36 36" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M0-4C-4-12-11-12-15-4M0-4C4-12 11-12 15-4M0-4C-2-12-6-15-10-15M0-4C2-12 6-15 10-15M0-4V14"/></g></svg></i>Пальма</button>
+  <button data-t="multi"><i style="--c:#e8487a"><svg viewBox="-18 -18 36 36" aria-hidden="true"><g fill="#fff"><circle r="3.6"/><circle cx="10" r="2.7"/><circle cx="5" cy="8.7" r="2.7"/><circle cx="-5" cy="8.7" r="2.7"/><circle cx="-10" r="2.7"/><circle cx="-5" cy="-8.7" r="2.7"/><circle cx="5" cy="-8.7" r="2.7"/></g></svg></i>Матрёшка</button>
+  <button data-t="spinner"><i style="--c:#1fae66"><svg viewBox="-18 -18 36 36" aria-hidden="true"><path d="M0 0C3 0 4 3 2 5S-4 6-5 2-3-6 2-7 10-4 10 2 5 11-2 12" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg></i>Вертушки</button>
+  <button data-t="snowflake"><i style="--c:#3a8dff"><svg viewBox="-18 -18 36 36" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round"><path d="M0-13V13M-3.5-9.5 0-6 3.5-9.5M-3.5 9.5 0 6 3.5 9.5"/><path transform="rotate(60)" d="M0-13V13M-3.5-9.5 0-6 3.5-9.5M-3.5 9.5 0 6 3.5 9.5"/><path transform="rotate(-60)" d="M0-13V13M-3.5-9.5 0-6 3.5-9.5M-3.5 9.5 0 6 3.5 9.5"/></g></svg></i>Снежинка</button>
+  <button data-t="fountain"><i style="--c:#eaa800"><svg viewBox="-18 -18 36 36" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M0 0V-14M-2 0-8-12M2 0 8-12M-3 2-13-5M3 2 13-5" stroke-dasharray="2.5 3.5"/></g><path d="M-7 14-3 3H3L7 14Z" fill="#fff"/></svg></i>Фонтан</button>
+  <button data-t="petards"><i style="--c:#c9302a"><svg viewBox="-18 -18 36 36" aria-hidden="true"><g fill="#fff"><rect x="-14" y="-1" width="5" height="11" rx="1.5"/><rect x="-6" y="-1" width="5" height="11" rx="1.5"/><rect x="2" y="-1" width="5" height="11" rx="1.5"/></g><path d="M11-14v7M7.5-10.5h7M8.5-13l5 5M13.5-13l-5 5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></i>Петарды</button>
+  <button data-t="finale" class="fin"><svg viewBox="-18 -18 36 36" aria-hidden="true"><g stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M0-5V-15M0 5V15M-5 0H-15M5 0H15M-3.5-3.5-10.6-10.6M3.5 3.5 10.6 10.6M-3.5 3.5-10.6 10.6M3.5-3.5 10.6-10.6"/></g><circle r="2.6" fill="#ffe27a"/></svg>Финал!</button>
+</nav>
+<script>
+{
+const $ = id => document.getElementById(id);
+const stage = $('stage'), scene = $('scene');
+const C = {}; for (const id of ['bg', 'smoke', 'fx', 'glow', 'refl', 'fg']) C[id] = $(id);
+const bctx = C.bg.getContext('2d'), sctx = C.smoke.getContext('2d'), fctx = C.fx.getContext('2d'), gl = C.glow.getContext('2d'), rctx = C.refl.getContext('2d'), gctx = C.fg.getContext('2d');
+const countEl = $('count'), muteEl = $('mute');
+const R = (a, b) => a + Math.random() * (b - a), cl = (v, a, b) => Math.max(a, Math.min(b, v));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const state = { count: 0, muted: false };
+let W = 1, H = 1, S = 1, K = 1, DPR = 1, hz = 1, shore = null, glints = [], started = false, shake = 0;
+const seed = (Math.random() * 1e9) | 0;
+const mk = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+/* ================= ЗВУК: горное эхо, треск, жужжание, звон ================= */
+const Snd = {
+  ctx: null, sp: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    let c; try { c = new AC(); } catch (e) { return; }
+    this.ctx = c;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -15; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.002; comp.release.value = 0.3;
+    const out = c.createGain(); out.gain.value = 0.95;
+    this.master = c.createGain(); this.master.gain.value = state.muted ? 0 : 1;
+    this.master.connect(comp); comp.connect(out); out.connect(c.destination);
+    // эхо от гор: пинг-понг влево-вправо, каждый повтор глуше
+    this.echo = c.createGain();
+    const dL = c.createDelay(2), dR = c.createDelay(2); dL.delayTime.value = 0.37; dR.delayTime.value = 0.46;
+    const lp1 = this.filt('lowpass', 1600, 0.5), lp2 = this.filt('lowpass', 1100, 0.5), fb = c.createGain(); fb.gain.value = 0.42;
+    const pL = this.pan(-0.75), pR = this.pan(0.75);
+    this.echo.connect(dL); dL.connect(lp1); lp1.connect(pL); pL.connect(this.master);
+    lp1.connect(dR); dR.connect(lp2); lp2.connect(pR); pR.connect(this.master); lp2.connect(fb); fb.connect(dL);
+    // короткий хвост пространства
+    const irn = Math.floor(1.4 * c.sampleRate), ir = c.createBuffer(2, irn, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let l = 0; for (let i = 0; i < irn; i++) { l += 0.12 * ((Math.random() * 2 - 1) - l); d[i] = l * Math.pow(1 - i / irn, 3); } }
+    const conv = c.createConvolver(); conv.buffer = ir;
+    this.verb = c.createGain(); this.verb.gain.value = 0.5; this.verb.connect(conv); conv.connect(this.master);
+    this.white = this.buf(2, (d, n) => { for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; });
+    this.pink = this.buf(3, (d, n) => { let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852; b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926; } });
+    this.brown = this.buf(4, (d, n) => { let l = 0; for (let i = 0; i < n; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } });
+    this.sizz = this.buf(2, (d, n, sr) => { // шипение с искрами, зациклено
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * 0.18;
+      for (let k = 0; k < 420; k++) { const p = Math.random() * n | 0, len = Math.max(4, R(0.0008, 0.004) * sr | 0), a = R(0.3, 1); for (let j = 0; j < len; j++) d[(p + j) % n] += (Math.random() * 2 - 1) * a * Math.exp(-j / (len * 0.3)); }
+    });
+    this.cr = [0, 1, 2].map(() => this.buf(1.6, (d, n, sr) => {
+      for (let k = 0; k < 100; k++) { const p = Math.floor(n * 0.9 * Math.pow(Math.random(), 1.3)), len = Math.max(4, R(0.002, 0.008) * sr | 0), a = R(0.25, 1); for (let j = 0; j < len && p + j < n; j++) d[p + j] += (Math.random() * 2 - 1) * a * Math.exp(-j / (len * 0.3)); }
+    }));
+    const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0);
+    if (c.state !== 'running') c.resume().catch(() => {});
+  },
+  ok() { return this.ctx && !state.muted; },
+  buf(sec, fn) { const c = this.ctx, n = Math.floor(sec * c.sampleRate), b = c.createBuffer(1, n, c.sampleRate); fn(b.getChannelData(0), n, c.sampleRate); return b; },
+  pan(v) { const c = this.ctx; if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = cl(v, -1, 1); return p; } return c.createGain(); },
+  filt(type, f, q) { const x = this.ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; if (q != null) x.Q.value = q; return x; },
+  bus(pan, gain, echo, verb) {
+    const c = this.ctx, g = c.createGain(), p = this.pan(pan); g.gain.value = gain; g.connect(p); p.connect(this.master);
+    if (echo) { const e = c.createGain(); e.gain.value = echo; p.connect(e); e.connect(this.echo); }
+    if (verb) { const v = c.createGain(); v.gain.value = verb; p.connect(v); v.connect(this.verb); }
+    return g;
+  },
+  g(t, peak, att, dec) { const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + att + dec); return g; },
+  src(buf, t, dur, dest, filters, loop) {
+    const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = !!loop; let n = s;
+    for (const f of filters) { n.connect(f); n = f; }
+    n.connect(dest);
+    if (loop) { s.start(t, Math.random() * buf.duration * 0.9); s.stop(t + dur + 0.05); }
+    else s.start(t, Math.max(0, buf.duration - dur - 0.05) * Math.random(), dur);
+  },
+  osc(type, f0, f1, t, dur, dest) { const o = this.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur); o.connect(dest); o.start(t); o.stop(t + dur + 0.05); },
+  launch(pan, dur, comet) { // глухое «туф» и искрящийся хвост
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01, out = this.bus(pan, 0.75, 0.12, 0.2);
+    const g1 = this.g(t, 0.9, 0.003, 0.22); g1.connect(out); this.osc('sine', 120, 45, t, 0.25, g1);
+    const g2 = this.g(t, 0.6, 0.002, 0.12); g2.connect(out); this.src(this.pink, t, 0.15, g2, [this.filt('lowpass', 500, 0.7)]);
+    const bp = this.filt('bandpass', 2200, 0.9); bp.frequency.setValueAtTime(2200, t); bp.frequency.exponentialRampToValueAtTime(5500, t + dur);
+    const pk = comet ? 0.55 : 0.32, g3 = c.createGain();
+    g3.gain.setValueAtTime(0.0001, t); g3.gain.exponentialRampToValueAtTime(pk, t + 0.1); g3.gain.setValueAtTime(pk, t + dur * 0.7); g3.gain.exponentialRampToValueAtTime(0.0001, t + dur); g3.connect(out);
+    this.src(this.sizz, t, dur, g3, [bp], true);
+  },
+  boom(pan, power, delay, kind) { // удар, раскат, гул и эхо от гор
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01 + (delay || 0), out = this.bus(pan, power, 0.38, 0.35), deep = kind === 'deep', soft = kind === 'soft';
+    const g1 = this.g(t, 1, 0.0008, 0.05); g1.connect(out); this.src(this.white, t, 0.07, g1, [this.filt('highpass', 300, 0.7)]);
+    const lp = this.filt('lowpass', 2000, 0.8); lp.frequency.setValueAtTime(soft ? 1200 : R(1800, 2600), t); lp.frequency.exponentialRampToValueAtTime(90, t + 1.6);
+    const g2 = c.createGain(); g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(1.2, t + 0.004);
+    g2.gain.setTargetAtTime(0.35, t + 0.004, 0.05); g2.gain.setTargetAtTime(0.0001, t + 0.2, deep ? 0.7 : 0.4); g2.connect(out);
+    this.src(this.pink, t, 2.9, g2, [lp]);
+    const g3 = c.createGain(); g3.gain.setValueAtTime(0.0001, t); g3.gain.exponentialRampToValueAtTime(deep ? 0.9 : 0.5, t + 0.03); g3.gain.setTargetAtTime(0.0001, t + 0.1, 0.8); g3.connect(out);
+    this.src(this.brown, t, 3.4, g3, [this.filt('highpass', 30, 0.7), this.filt('lowpass', 180, 0.7)]);
+    const g4 = this.g(t, deep ? 1.2 : 0.8, 0.005, 0.9); g4.connect(out); this.osc('sine', 70, 28, t, 0.9, g4);
+  },
+  pop(pan, power, delay) { // маленький «пап»
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01 + (delay || 0), out = this.bus(pan, power, 0.3, 0.3);
+    const g1 = this.g(t, 1, 0.001, 0.06); g1.connect(out); this.src(this.white, t, 0.08, g1, [this.filt('bandpass', R(900, 1600), 0.8)]);
+    const g2 = this.g(t, 0.7, 0.002, 0.12); g2.connect(out); this.osc('sine', R(220, 320), 90, t, 0.15, g2);
+    const g3 = this.g(t, 0.5, 0.003, 0.35); g3.connect(out); this.src(this.pink, t, 0.4, g3, [this.filt('lowpass', 700, 0.7)]);
+  },
+  fizz(pan, dur, delay) { // шипение с треском у пальмы
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01 + (delay || 0), out = this.bus(pan, 1, 0.1, 0.3);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.4, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(out);
+    this.src(this.sizz, t, dur, g, [this.filt('highpass', 2500, 0.7)], true);
+    const s = c.createBufferSource(); s.buffer = this.cr[Math.random() * 3 | 0];
+    const hp = this.filt('highpass', 1500, 0.7), cg = c.createGain(); cg.gain.value = 0.6; s.connect(hp); hp.connect(cg); cg.connect(out); s.start(t + 0.3);
+  },
+  buzz(pan, dur, delay, n) { // жужжащие вертушки
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01 + (delay || 0);
+    for (let i = 0; i < n; i++) {
+      const tt = t + i * 0.03, out = this.bus(pan + R(-0.5, 0.5), 1, 0.12, 0.2), f0 = R(260, 420);
+      const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, tt); o.frequency.exponentialRampToValueAtTime(f0 * R(1.6, 2.4), tt + dur);
+      const l = c.createOscillator(); l.frequency.value = R(9, 15); const lg = c.createGain(); lg.gain.value = f0 * 0.08; l.connect(lg); lg.connect(o.frequency);
+      const bp = this.filt('bandpass', 1400, 1.5), g = c.createGain();
+      g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.05, tt + 0.1); g.gain.setValueAtTime(0.05, tt + dur * 0.75); g.gain.exponentialRampToValueAtTime(0.0001, tt + dur);
+      o.connect(bp); bp.connect(g); g.connect(out); o.start(tt); l.start(tt); o.stop(tt + dur + 0.05); l.stop(tt + dur + 0.05);
+    }
+  },
+  chime(pan, delay) { // хрустальный звон снежинки
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01 + (delay || 0), out = this.bus(pan, 1, 0.25, 0.5);
+    const notes = [1318.5, 1568, 1760, 2093, 2349.3, 2637, 3136], st = Math.random() * 2 | 0;
+    for (let j = 0; j < 5; j++) {
+      const tt = t + j * 0.075, f = notes[st + j];
+      for (const [m, a, d] of [[1, 1, 1.8], [2, 0.45, 1.1], [2.76, 0.3, 0.7], [5.4, 0.12, 0.35]]) { const g = this.g(tt, 0.07 * a, 0.002, d); g.connect(out); this.osc('sine', f * m, 0, tt, d, g); }
+    }
+  },
+  hiss(pan, dur) { // шум фонтана
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.01, out = this.bus(pan, 1, 0.08, 0.25);
+    for (const [pk, flt] of [[0.2, this.filt('bandpass', 3200, 0.7)], [0.35, this.filt('highpass', 3000, 0.7)]]) {
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(pk, t + 0.15); g.gain.setValueAtTime(pk, t + dur - 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(out);
+      this.src(pk === 0.2 ? this.white : this.sizz, t, dur, g, [flt], true);
+    }
+    this.pop(pan, 0.35, 0);
+  },
+  snap(pan) { // петарда
+    if (!this.ok()) return;
+    const c = this.ctx, t = c.currentTime + 0.005, out = this.bus(pan, R(0.7, 1), 0.4, 0.25);
+    const g1 = this.g(t, 1.2, 0.0005, 0.03); g1.connect(out); this.src(this.white, t, 0.04, g1, [this.filt('highpass', 400, 0.7)]);
+    const g2 = this.g(t, 0.4, 0.0005, 0.02); g2.connect(out); this.osc('sine', 1400, 600, t, 0.03, g2);
+    const g3 = this.g(t, 0.6, 0.001, 0.09); g3.connect(out); this.src(this.pink, t, 0.12, g3, [this.filt('lowpass', 900, 0.7)]);
+  },
+  sparkOn() { // бенгальский огонь, пока ведёшь пальцем
+    if (!this.ok() || this.sp) return;
+    const c = this.ctx, t = c.currentTime, out = this.bus(0, 1, 0, 0.15);
+    const s = c.createBufferSource(); s.buffer = this.sizz; s.loop = true;
+    const hp = this.filt('highpass', 2800, 0.7), g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.45, t + 0.08);
+    s.connect(hp); hp.connect(g); g.connect(out); s.start(t, Math.random() * 1.5);
+    this.sp = { s, g };
+  },
+  sparkOff() {
+    if (!this.sp) return;
+    const t = this.ctx.currentTime, { s, g } = this.sp;
+    g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); s.stop(t + 0.2); this.sp = null;
+  },
+  setMuted(m) { if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.02); if (m) this.sparkOff(); }
+};
+
+/* ================= СЦЕНА: горы, лес, замёрзшее озеро ================= */
+function resize() {
+  const r = stage.getBoundingClientRect();
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  S = Math.min(W, H); K = cl(S / 420, 0.8, 1.8);
+  hz = Math.round(H * 0.7);
+  for (const k of ['bg', 'smoke', 'fx', 'refl', 'fg']) { C[k].width = Math.round(W * DPR); C[k].height = Math.round(H * DPR); }
+  C.glow.width = Math.ceil(W / 3); C.glow.height = Math.ceil(H / 3);
+  for (const x of [bctx, sctx, fctx, gctx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawBg(); drawShore();
+  glints = []; for (let i = 0; i < 26; i++) glints.push({ x: R(0, W), y: R(hz + 6, H - 4), p: R(0, 6.283), s: R(2, 4) });
+}
+
+function ridge(rnd, n, rough) {
+  const N = 2 ** n, a = new Array(N + 1).fill(0); a[0] = rnd(); a[N] = rnd();
+  let step = N, amp = 1;
+  while (step > 1) { const h = step / 2; for (let i = h; i < N; i += step) a[i] = (a[i - h] + a[i + h]) / 2 + (rnd() * 2 - 1) * amp; step = h; amp *= rough; }
+  const mn = Math.min(...a), mx = Math.max(...a); return a.map(v => (v - mn) / (mx - mn || 1));
+}
+
+function drawBg() {
+  const rnd = mk(seed), c = bctx, k = (H - hz) / hz;
+  let g = c.createLinearGradient(0, 0, 0, hz);
+  g.addColorStop(0, '#03051a'); g.addColorStop(0.6, '#0b1442'); g.addColorStop(1, '#27316c');
+  c.fillStyle = g; c.fillRect(0, 0, W, hz);
+  c.fillStyle = '#fff';
+  const n = Math.round(W * hz / 2200);
+  for (let i = 0; i < n; i++) { const x = rnd() * W, y = rnd() * hz * 0.8, s = rnd() < 0.08 ? 1.7 : 0.9; c.globalAlpha = (0.25 + rnd() * 0.7) * (1 - y / hz * 0.8); c.fillRect(x, y, s, s); }
+  c.globalAlpha = 1;
+  // лёд
+  g = c.createLinearGradient(0, hz, 0, H); g.addColorStop(0, '#0b1433'); g.addColorStop(1, '#1d2d5c');
+  c.fillStyle = g; c.fillRect(0, hz, W, H - hz);
+  // горы и их отражение
+  const ranges = [{ lo: 0.08, hi: 0.27, col: '#1b2558', n: 7, ro: 0.64 }, { lo: 0.035, hi: 0.13, col: '#0f1638', n: 6, ro: 0.6 }];
+  for (const rg of ranges) {
+    const pts = ridge(rnd, rg.n, rg.ro), N = pts.length - 1, ys = pts.map(v => hz - H * (rg.lo + (rg.hi - rg.lo) * v));
+    const path = (flip) => { c.beginPath(); c.moveTo(0, hz); for (let i = 0; i <= N; i++) c.lineTo(i / N * W, flip ? hz + (hz - ys[i]) * k : ys[i]); c.lineTo(W, hz); c.closePath(); };
+    path(false); c.fillStyle = rg.col; c.fill();
+    c.save(); path(false); c.clip();
+    const top = hz - H * rg.hi, sg = c.createLinearGradient(0, top, 0, top + H * (rg.hi - rg.lo) * 0.45);
+    sg.addColorStop(0, 'rgba(226,236,255,.85)'); sg.addColorStop(1, 'rgba(226,236,255,0)');
+    c.fillStyle = sg; c.fillRect(0, top, W, H * rg.hi); c.restore();
+    c.globalAlpha = 0.55; path(true); c.fillStyle = rg.col; c.fill(); c.globalAlpha = 1;
+  }
+  // штрихи на льду и снег по краям
+  c.strokeStyle = '#fff'; c.lineWidth = 1;
+  for (let i = 0; i < 24; i++) { const y = hz + 6 + rnd() * (H - hz - 8), x = rnd() * W; c.globalAlpha = 0.04 + rnd() * 0.08; c.beginPath(); c.moveTo(x, y); c.lineTo(x + W * (0.1 + rnd() * 0.4), y); c.stroke(); }
+  c.fillStyle = '#dfeaff';
+  for (let i = 0; i < 6; i++) { c.globalAlpha = 0.12 + rnd() * 0.15; c.beginPath(); c.ellipse(rnd() < 0.5 ? rnd() * W * 0.25 : W - rnd() * W * 0.25, H - rnd() * 10, W * (0.1 + rnd() * 0.15), 10 + rnd() * 14, 0, 0, 6.283); c.fill(); }
+  c.globalAlpha = 1;
+}
+
+function drawShore() {
+  const rnd = mk(seed + 3), Rr = (a, b) => a + rnd() * (b - a), u = cl(H / 600, 0.7, 1.5), k = (H - hz) / hz;
+  shore = document.createElement('canvas'); shore.width = Math.round(W * DPR); shore.height = Math.round(H * DPR);
+  const t = shore.getContext('2d'); t.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const pine = (x, h, flip, col) => {
+    const w = h * 0.42, s = flip ? -k : 1;
+    t.fillStyle = col;
+    for (let j = 0; j < 3; j++) {
+      const tb = hz - s * h * j * 0.28, tt = tb - s * h * 0.45, half = w * (1 - j * 0.25);
+      t.beginPath(); t.moveTo(x - half, tb); t.lineTo(x, tt); t.lineTo(x + half, tb); t.closePath(); t.fill();
+    }
+  };
+  const hut = Rr(0.15, 0.35) * W, trees = [];
+  for (let x = -5; x < W + 5; x += Rr(4, 12) * u) if (Math.abs(x - hut) > 22 * u) trees.push([x, Rr(10, 30) * u]);
+  t.globalAlpha = 0.5; for (const [x, h] of trees) pine(x, h, true, '#050817'); t.globalAlpha = 1;
+  for (const [x, h] of trees) pine(x, h, false, '#050817');
+  // домик с окошком и его отражение
+  const hw = 22 * u, hh = 13 * u;
+  t.fillStyle = '#050817'; t.fillRect(hut - hw / 2, hz - hh, hw, hh);
+  t.beginPath(); t.moveTo(hut - hw / 2 - 3 * u, hz - hh); t.lineTo(hut, hz - hh - 10 * u); t.lineTo(hut + hw / 2 + 3 * u, hz - hh); t.closePath(); t.fill();
+  t.strokeStyle = '#e8f0ff'; t.lineWidth = 2.5 * u; t.beginPath(); t.moveTo(hut - hw / 2 - 2 * u, hz - hh); t.lineTo(hut, hz - hh - 9 * u); t.lineTo(hut + hw / 2 + 2 * u, hz - hh); t.stroke();
+  t.shadowColor = '#ffb040'; t.shadowBlur = 12 * u; t.fillStyle = '#ffc867'; t.fillRect(hut - 3 * u, hz - hh * 0.75, 6 * u, 6 * u); t.shadowBlur = 0;
+  const rg = t.createLinearGradient(0, hz, 0, hz + (H - hz) * 0.6); rg.addColorStop(0, 'rgba(255,190,100,.35)'); rg.addColorStop(1, 'rgba(255,190,100,0)');
+  t.fillStyle = rg; t.fillRect(hut - 3 * u, hz + 2, 6 * u, (H - hz) * 0.6);
+  t.fillStyle = '#050817'; t.fillRect(0, hz - 1, W, 2);
+}
+
+/* ================= САЛЮТЫ ================= */
+const rockets = [], parts = [], flashes = [], glows = [], puffs = [], emit = [], CAP = 4500;
+const SKY = ['chrys', 'palm', 'multi', 'spinner', 'snowflake'];
+const pan = x => (x / W) * 2 - 1;
+const P = (x, y, vx, vy, life, h, s, l, size, fric, grav) => ({ x, y, px: x, py: y, vx, vy, life, age: 0, h, s, l, size, fric, grav, hold: 0, fl: 0, tr: 0, cr: 0 });
+const sprite = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const t = c.getContext('2d'), g = t.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(190,196,225,.55)'); g.addColorStop(0.5, 'rgba(170,178,210,.25)'); g.addColorStop(1, 'rgba(160,170,200,0)'); t.fillStyle = g; t.fillRect(0, 0, 64, 64); return c; })();
+const bump = a => { if (!reduce) shake = Math.max(shake, a); };
+const tick = () => { if (started) { state.count++; updCount(); } };
+function puff(x, y, n, spread) { for (let i = 0; i < n && puffs.length < 180; i++) puffs.push({ x: x + R(-spread, spread), y: y + R(-spread, spread), r: R(0.04, 0.08) * S, g: R(6, 14), vx: R(4, 14), vy: R(-6, 2), age: 0, life: R(3, 6), a: R(0.15, 0.3) }); }
+function sphere(n, v, fn) { for (let i = 0; i < n; i++) { const a = R(0, 6.283), z = R(-1, 1), s = v * Math.sqrt(1 - z * z); fn(Math.cos(a) * s, Math.sin(a) * s, i); } }
+
+function launch(type, tx, ty) {
+  tx = cl(tx, W * 0.08, W * 0.92); ty = cl(ty, H * 0.07, hz - Math.max(40, H * 0.16));
+  const x0 = tx + R(-0.06, 0.06) * W, y0 = hz - 2, T = 0.7 + 0.8 * ((y0 - ty) / hz), comet = type === 'palm' || type === 'kamuro';
+  rockets.push({ type, x0, y0, tx, ty, T, age: 0, x: x0, y: y0, px: x0, py: y0, comet });
+  Snd.launch(pan(x0), T, comet);
+}
+const skyRandom = (type, x, y) => launch(type || SKY[(Math.random() * SKY.length) | 0], x ?? R(0.15, 0.85) * W, y ?? R(0.1, 0.4) * H);
+const iceY = () => hz + (H - hz) * R(0.4, 0.7);
+
+function shell(type, x, y) {
+  tick();
+  const h = R(0, 360), pn = pan(x), sp = S * 0.55, room = Math.max(0.35, 1 - parts.length / CAP), dl = 0.04 + (1 - y / hz) * 0.14;
+  flashes.push({ x, y, age: 0, r: S * 0.1, life: 0.15 });
+  glows.push({ x, y, h, age: 0, r: S * 0.7 });
+  puff(x, y, 4, S * 0.05);
+  if (type === 'palm') { // толстые кометы, свисают как листья
+    const n = 8 + (Math.random() < 0.5 ? 1 : 0);
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i / n * 6.283 + R(-0.15, 0.15), s = sp * R(0.85, 1); const p = P(x, y, Math.cos(a) * s, Math.sin(a) * s, R(2, 2.5), R(30, 42), 100, 60, 4.2 * K, 0.972, S * 0.3); p.tr = 1; p.th = 38; p.tl = 0.9; parts.push(p); }
+    sphere(30, sp * 0.25, (vx, vy) => { const p = P(x, y, vx, vy, R(1, 1.5), 0, 0, 100, 1.6 * K, 0.95, S * 0.2); p.fl = 0.01; parts.push(p); });
+    Snd.boom(pn, 1, dl, 'deep'); Snd.fizz(pn, 2.2, dl + 0.2);
+  } else if (type === 'multi') { // взрыв, а из него ещё 8 взрывов
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + R(0, 0.4), s = sp * 0.5; const p = P(x, y, Math.cos(a) * s, Math.sin(a) * s, R(0.5, 0.75), h, 30, 95, 3 * K, 0.95, S * 0.1); p.sub = (h + i * 45) % 360; p.tr = 0.5; p.tl = 0.3; parts.push(p); }
+    Snd.boom(pn, 0.85, dl);
+  } else if (type === 'spinner') { // вертушки по спирали
+    const hues = [120, 170, 300, 55];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + R(-0.2, 0.2), s = sp * R(0.5, 0.8); const p = P(x, y, Math.cos(a) * s, Math.sin(a) * s, R(1.4, 1.9), hues[i % 4], 100, 65, 2.8 * K, 0.975, S * 0.12); p.spin = R(8, 14) * (Math.random() < 0.5 ? -1 : 1); p.sa = R(0, 6.283); p.sr = S * R(0.35, 0.5); p.tr = 0.9; p.tl = 0.35; parts.push(p); }
+    Snd.pop(pn, 0.7, dl); Snd.buzz(pn, 1.7, dl, 6);
+  } else if (type === 'snowflake') { // шестилучевая снежинка
+    const rot = R(0, 1.05), v = S * 0.85, pts = [];
+    for (let k = 0; k < 6; k++) {
+      const a = rot + k * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = 1; j <= 8; j++) pts.push([ca * j / 8, sa * j / 8]);
+      for (const [r0, len] of [[0.45, 0.28], [0.7, 0.2]]) for (const sd of [-1, 1]) { const b = a + sd * Math.PI / 4; for (let j = 1; j <= 3; j++) pts.push([ca * r0 + Math.cos(b) * len * j / 3, sa * r0 + Math.sin(b) * len * j / 3]); }
+    }
+    for (const [ux, uy] of pts) { const p = P(x, y, ux * v, uy * v, R(2, 2.4), R(190, 205), 70, 80, 2.6 * K, 0.955, S * 0.15); p.hold = 0.7; p.fl = 0.75; parts.push(p); }
+    sphere(25, sp * 0.2, (vx, vy) => { const p = P(x, y, vx, vy, R(1, 1.6), 0, 0, 100, 1.6 * K, 0.95, S * 0.15); p.fl = 0.01; parts.push(p); });
+    Snd.boom(pn, 0.6, dl, 'soft'); Snd.chime(pn, dl + 0.05);
+  } else if (type === 'chrys') { // хризантема, меняет цвет на лету
+    const h2 = (h + R(120, 200)) % 360;
+    sphere(Math.round(140 * room), sp * R(0.9, 1.1), (vx, vy) => { const p = P(x, y, vx, vy, R(1.5, 2), h, 100, 62, 2.3 * K, 0.965, S * 0.3); p.ch = h2; p.fl = 0.75; parts.push(p); });
+    Snd.boom(pn, R(0.85, 1), dl);
+  } else if (type === 'kamuro') { // золотая корона финала
+    sphere(Math.round(220 * room), sp * 1.2, (vx, vy) => { const p = P(x, y, vx, vy, R(3, 3.8), R(38, 46), 90, 60, 2.6 * K, 0.975, S * 0.16); p.fl = 0.5; p.tr = 0.15; p.tl = 0.6; parts.push(p); });
+    Snd.boom(pn, 1.3, dl, 'deep'); Snd.fizz(pn, 3.5, dl + 0.3); bump(9);
+  }
+}
+
+function sub(p) {
+  const room = Math.max(0.35, 1 - parts.length / CAP);
+  flashes.push({ x: p.x, y: p.y, age: 0, r: S * 0.05, life: 0.1 });
+  sphere(Math.round(36 * room), S * 0.22, (vx, vy) => { const q = P(p.x, p.y, vx, vy, R(0.8, 1.1), p.sub, 100, 64, 2 * K, 0.95, S * 0.3); q.fl = 0.7; parts.push(q); });
+  puff(p.x, p.y, 1, 6);
+  Snd.pop(pan(p.x), 0.6, 0.02 + (1 - p.y / hz) * 0.14);
+}
+
+function fountain(x, y) { tick(); emit.push({ k: 'f', x, y, t: 0, dur: 3.2, h: R(0, 360) }); Snd.hiss(pan(x), 3.2); }
+function petards() {
+  tick();
+  const dir = Math.random() < 0.5 ? 1 : -1, n = R(14, 20) | 0;
+  emit.push({ k: 'p', x: dir > 0 ? R(0.1, 0.3) * W : R(0.7, 0.9) * W, y: iceY(), dx: dir * Math.min(S * 0.03, W * 0.6 / n), n, i: 0, next: 0, t: 0 });
+}
+function bang(x, y) {
+  flashes.push({ x, y, age: 0, r: S * 0.05, life: 0.08 });
+  for (let i = 0; i < 10; i++) { const a = R(-Math.PI, 0), s = S * R(0.2, 0.6); parts.push(P(x, y, Math.cos(a) * s, Math.sin(a) * s, R(0.3, 0.6), Math.random() < 0.6 ? R(0, 15) : 45, 100, R(55, 80), 1.8 * K, 0.93, S * 1.2)); }
+  puff(x, y, 1, 4); Snd.snap(pan(x)); bump(2.5);
+}
+function finale() {
+  launch('kamuro', W / 2, H * 0.22);
+  ['chrys', 'palm', 'multi', 'spinner', 'snowflake', 'chrys'].forEach((t, i) => setTimeout(() => skyRandom(t), 300 + i * 280));
+  setTimeout(() => { fountain(W * 0.25, hz + (H - hz) * 0.55); fountain(W * 0.75, hz + (H - hz) * 0.55); }, 200);
+  setTimeout(petards, 1400);
+}
+function tapAt(x, y) {
+  if (y < hz - 8) skyRandom(null, x, y);
+  else fountain(x, cl(y, hz + 8, H - 6));
+}
+
+let idle = 0, drag = null;
+function trailSpark(p) { const q = P(p.x, p.y, R(-6, 6), R(0, 15), p.tl || R(0.3, 0.6), p.th ?? p.h, p.s, Math.max(40, p.l - 8), p.size * 0.5, 0.94, S * 0.05); q.fl = 0.5; return q; }
+
+function step(dt) {
+  fctx.globalCompositeOperation = 'destination-out';
+  fctx.fillStyle = `rgba(0,0,0,${(1 - Math.pow(0.8, dt * 60)).toFixed(3)})`;
+  fctx.fillRect(0, 0, W, H);
+  const busy = parts.length || rockets.length || flashes.length || emit.length || (drag && drag.moved);
+  if (!busy) { if (++idle === 45) fctx.clearRect(0, 0, W, H); if (idle >= 45) return false; } else idle = 0;
+  fctx.globalCompositeOperation = 'lighter'; fctx.lineCap = 'round';
+  // фонтаны и петарды на льду
+  for (let i = emit.length - 1; i >= 0; i--) {
+    const e = emit[i]; e.t += dt;
+    if (e.k === 'f') {
+      if (e.t > e.dur) { emit.splice(i, 1); continue; }
+      const ramp = Math.max(0.3, Math.min(1, e.t / 0.3, (e.dur - e.t) / 0.5)), n = Math.round(R(4, 7) * dt * 60);
+      for (let k = 0; k < n && parts.length < CAP; k++) {
+        const a = -Math.PI / 2 + R(-0.2, 0.2), s = S * R(0.75, 1.1) * ramp, gold = Math.random() < 0.5;
+        const p = P(e.x + R(-2, 2), e.y, Math.cos(a) * s, Math.sin(a) * s, R(0.9, 1.3), gold ? 45 : (e.h + e.t * 90) % 360, gold ? 90 : 100, gold ? 72 : 62, 2 * K, 0.985, S * 1.1);
+        p.floor = e.y + 4; p.fl = 0.6; parts.push(p);
+      }
+      const r = 10 * K, gr = fctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r);
+      gr.addColorStop(0, 'rgba(255,240,200,.9)'); gr.addColorStop(1, 'rgba(255,200,120,0)'); fctx.fillStyle = gr; fctx.fillRect(e.x - r, e.y - r, 2 * r, 2 * r);
+    } else if (e.t >= e.next) {
+      bang(e.x + e.i * e.dx + R(-3, 3), e.y + R(-3, 3)); e.i++; e.next = e.t + R(0.06, 0.14);
+      if (e.i >= e.n) emit.splice(i, 1);
+    }
+  }
+  // ракеты
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i]; r.age += dt;
+    const u = Math.min(1, r.age / r.T), q = 1 - (1 - u) * (1 - u);
+    r.px = r.x; r.py = r.y;
+    r.x = r.x0 + (r.tx - r.x0) * q + Math.sin(r.age * 22) * 1.2; r.y = r.y0 + (r.ty - r.y0) * q;
+    if (parts.length < CAP) {
+      if (r.comet) for (let k = 0; k < 3; k++) { const p = P(r.x + R(-1.5, 1.5), r.y, R(-10, 10), R(10, 40), R(0.6, 1), R(32, 42), 100, R(55, 68), 2 * K, 0.92, S * 0.05); p.fl = 0.6; parts.push(p); }
+      else for (let k = 0; k < 2; k++) { const p = P(r.x + R(-1, 1), r.y, R(-12, 12), R(20, 60), R(0.2, 0.45), 210, 30, 90, 1.2 * K, 0.9, 0); p.fl = 0.3; parts.push(p); }
+    }
+    fctx.strokeStyle = r.comet ? 'rgba(255,200,120,1)' : 'rgba(235,245,255,1)'; fctx.lineWidth = (r.comet ? 3.6 : 2.2) * K;
+    fctx.beginPath(); fctx.moveTo(r.px, r.py); fctx.lineTo(r.x, r.y + 0.01); fctx.stroke();
+    if (u >= 1) { rockets.splice(i, 1); shell(r.type, r.x, r.y); }
+  }
+  // бенгальский огонь
+  if (drag && drag.moved) {
+    const dx = drag.x - drag.lx, dy = drag.y - drag.ly, steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 5));
+    for (let s = 1; s <= steps; s++) {
+      const sx = drag.lx + dx * s / steps, sy = drag.ly + dy * s / steps;
+      for (let k = 0; k < (s === steps ? 6 : 2) && parts.length < CAP; k++) {
+        const a = R(0, 6.283), v = S * R(0.1, 0.7), p = P(sx, sy, Math.cos(a) * v, Math.sin(a) * v, R(0.15, 0.5), 45, 100, R(70, 95), 1.4 * K, 0.9, S * 0.4);
+        if (Math.random() < 0.1) p.cr = 1; parts.push(p);
+      }
+    }
+    drag.lx = drag.x; drag.ly = drag.y;
+    const r = 9 * K, gr = fctx.createRadialGradient(drag.x, drag.y, 0, drag.x, drag.y, r);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,230,160,.8)'); gr.addColorStop(1, 'rgba(255,200,100,0)');
+    fctx.fillStyle = gr; fctx.fillRect(drag.x - r, drag.y - r, 2 * r, 2 * r);
+  }
+  // частицы
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.age += dt;
+    if (p.age >= p.life) {
+      if (p.sub != null) sub(p);
+      else if (p.cr) for (let k = 0; k < 3; k++) parts.push(P(p.x, p.y, R(-1, 1) * S * 0.12, R(-1, 1) * S * 0.12, R(0.08, 0.22), 50, 30, 95, 1.5 * K, 0.9, 0));
+      parts[i] = parts[parts.length - 1]; parts.pop(); continue;
+    }
+    p.px = p.x; p.py = p.y;
+    const f = Math.pow(p.fric, dt * 60); p.vx *= f; p.vy *= f;
+    if (p.age > p.hold) p.vy += p.grav * dt;
+    let mx = p.vx, my = p.vy;
+    if (p.spin) { p.sa += p.spin * dt; mx += Math.cos(p.sa) * p.sr; my += Math.sin(p.sa) * p.sr; }
+    p.x += mx * dt; p.y += my * dt;
+    if (p.floor && p.y > p.floor) p.life = p.age;
+    if (p.tr && parts.length < CAP && Math.random() < p.tr) parts.push(trailSpark(p));
+    let a = p.age < p.hold ? 1 : 1 - (p.age - p.hold) / (p.life - p.hold || 1);
+    if (p.fl && p.age > p.life * p.fl && Math.random() < 0.5) a *= 0.15;
+    const hue = p.ch != null && p.age > p.life * 0.45 ? p.ch : p.h;
+    fctx.strokeStyle = `hsla(${hue | 0},${p.s}%,${p.age < 0.1 ? 92 : p.l | 0}%,${Math.max(0, a).toFixed(2)})`;
+    fctx.lineWidth = p.size * (0.5 + 0.5 * a);
+    fctx.beginPath(); fctx.moveTo(p.px, p.py); fctx.lineTo(p.x + 0.01, p.y); fctx.stroke();
+  }
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const fl = flashes[i]; fl.age += dt;
+    if (fl.age > fl.life) { flashes.splice(i, 1); continue; }
+    const a = 1 - fl.age / fl.life, r = fl.r * (0.6 + 0.4 * a), g = fctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, r);
+    g.addColorStop(0, `rgba(255,255,240,${a.toFixed(2)})`); g.addColorStop(1, 'rgba(255,255,240,0)');
+    fctx.fillStyle = g; fctx.fillRect(fl.x - r, fl.y - r, 2 * r, 2 * r);
+  }
+  return true;
+}
+
+function drawSmoke(dt) {
+  sctx.clearRect(0, 0, W, H);
+  for (let i = glows.length - 1; i >= 0; i--) {
+    const g = glows[i]; g.age += dt;
+    if (g.age > 0.8) { glows.splice(i, 1); continue; }
+    const a = (1 - g.age / 0.8) ** 2 * 0.28, gr = sctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, g.r);
+    gr.addColorStop(0, `hsla(${g.h | 0},100%,65%,${a.toFixed(3)})`); gr.addColorStop(1, `hsla(${g.h | 0},100%,50%,0)`);
+    sctx.fillStyle = gr; sctx.fillRect(g.x - g.r, g.y - g.r, 2 * g.r, 2 * g.r);
+  }
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i]; p.age += dt;
+    if (p.age > p.life) { puffs.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.g * dt;
+    sctx.globalAlpha = p.a * Math.sin(Math.PI * p.age / p.life);
+    sctx.drawImage(sprite, p.x - p.r, p.y - p.r, 2 * p.r, 2 * p.r);
+  }
+  sctx.globalAlpha = 1;
+}
+
+function drawRefl(time) { // отражение во льду с лёгкой рябью
+  const cw = C.refl.width, top = Math.round(hz * DPR), lh = C.refl.height - top, k = lh / top, st = Math.max(2, Math.round(3 * DPR));
+  rctx.clearRect(0, top, cw, lh);
+  for (let d = 0; d < lh; d += st) {
+    const sh = st / k, sy = top - (d + st) / k;
+    if (sy < 0) break;
+    rctx.globalAlpha = 0.5 * (1 - 0.65 * d / lh);
+    rctx.drawImage(C.fx, 0, sy, cw, sh, Math.sin(d * 0.09 / DPR + time * 2.2) * (1 + 3 * d / lh) * DPR, top + d, cw, st);
+  }
+  rctx.globalAlpha = 1;
+}
+
+function drawFg(time) {
+  gctx.clearRect(0, 0, W, H);
+  gctx.drawImage(shore, 0, 0, W, H);
+  gctx.strokeStyle = '#fff'; gctx.lineWidth = 1;
+  for (const g of glints) {
+    const a = Math.max(0, Math.sin(time * 1.7 + g.p)) ** 6;
+    if (a < 0.05) continue;
+    gctx.globalAlpha = a; gctx.beginPath(); gctx.moveTo(g.x - g.s, g.y); gctx.lineTo(g.x + g.s, g.y); gctx.moveTo(g.x, g.y - g.s); gctx.lineTo(g.x, g.y + g.s); gctx.stroke();
+  }
+  gctx.globalAlpha = 1;
+}
+
+let last = performance.now(), time = 0, demo = 0.3, drawn = true;
+function frame(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; time += dt;
+  if (!started && (demo -= dt) <= 0) { demo = R(1, 1.8); skyRandom(); }
+  drawSmoke(dt);
+  const live = step(dt);
+  if (live) {
+    gl.clearRect(0, 0, C.glow.width, C.glow.height); gl.drawImage(C.fx, 0, 0, C.glow.width, C.glow.height);
+    drawRefl(time); drawn = true;
+  } else if (drawn) {
+    gl.clearRect(0, 0, C.glow.width, C.glow.height); rctx.clearRect(0, 0, C.refl.width, C.refl.height); drawn = false;
+  }
+  drawFg(time);
+  if (shake > 0.2) { scene.style.transform = `translate(${(R(-1, 1) * shake) | 0}px,${(R(-1, 1) * shake) | 0}px)`; shake *= Math.exp(-dt * 14); }
+  else if (shake) { shake = 0; scene.style.transform = ''; }
+  requestAnimationFrame(frame);
+}
+
+/* ================= УПРАВЛЕНИЕ ================= */
+const icoOn = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+const icoOff = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg>';
+function updCount() { countEl.textContent = 'Салютов: ' + state.count; }
+function updMute() { muteEl.innerHTML = state.muted ? icoOff : icoOn; muteEl.setAttribute('aria-label', state.muted ? 'Включить звук' : 'Выключить звук'); }
+
+function begin() {
+  Snd.init();
+  if (started) return;
+  started = true;
+  $('start').classList.add('hide');
+  const hint = $('hint'); hint.classList.add('on'); setTimeout(() => hint.classList.remove('on'), 5000);
+}
+function fire(t) {
+  begin();
+  if (t === 'fountain') fountain(R(0.15, 0.85) * W, iceY());
+  else if (t === 'petards') petards();
+  else if (t === 'finale') finale();
+  else skyRandom(t);
+}
+
+$('go').addEventListener('click', () => { begin(); setTimeout(() => skyRandom('chrys'), 80); setTimeout(() => skyRandom('palm'), 650); });
+const panel = $('panel');
+panel.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  e.preventDefault(); fire(b.dataset.t);
+  b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120);
+});
+panel.addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b && e.detail === 0) fire(b.dataset.t); });
+const pos = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+stage.addEventListener('pointerdown', e => {
+  if (!started || drag || e.target.closest('button')) return;
+  const [x, y] = pos(e);
+  drag = { id: e.pointerId, x, y, x0: x, y0: y, lx: x, ly: y, moved: false };
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+});
+stage.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  [drag.x, drag.y] = pos(e);
+  if (!drag.moved && Math.hypot(drag.x - drag.x0, drag.y - drag.y0) > 12) { drag.moved = true; drag.lx = drag.x0; drag.ly = drag.y0; Snd.init(); Snd.sparkOn(); }
+});
+const up = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  Snd.init();
+  if (drag.moved) Snd.sparkOff(); else if (e.type === 'pointerup') tapAt(drag.x0, drag.y0);
+  drag = null;
+};
+stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+muteEl.addEventListener('click', () => { state.muted = !state.muted; updMute(); Snd.setMuted(state.muted); if (!state.muted) Snd.init(); });
+const keys = { '1': 'palm', '2': 'multi', '3': 'spinner', '4': 'snowflake', '5': 'fountain', '6': 'petards', ' ': 'finale' };
+addEventListener('keydown', e => { const t = keys[e.key]; if (!t || e.repeat || e.target.closest?.('button')) return; e.preventDefault(); fire(t); });
+for (const ev of ['pointerup', 'touchend', 'click']) addEventListener(ev, () => { if (Snd.ctx) Snd.init(); }, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!Snd.ctx) return; if (document.hidden) { Snd.sparkOff(); Snd.ctx.suspend().catch(() => {}); } else Snd.ctx.resume().catch(() => {}); });
+
+const ro = new ResizeObserver(() => resize()); ro.observe(stage);
+resize();
+window.claude?.hot?.snapshot(() => ({ count: state.count, muted: state.muted }));
+const boot = d => { state.count = (d && d.count) | 0; state.muted = !!(d && d.muted); updCount(); updMute(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+}
+</script>
+</body>
+</html>
