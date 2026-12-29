@@ -72,24 +72,36 @@ const S={mode:'game',step:'rec1',p:0,score:[0,0],orig:null,imit:null,free:null};
 const g=()=>1-S.p;
 
 // ---------- звук ----------
-let ctx=null,comp=null,stream=null,proc=null,rec=null,recLen=0,recStart=0,level=0,cur=null,raf=0,target=null;
+let ctx=null,out=null,stream=null,proc=null,mic=null,rec=null,recLen=0,recStart=0,level=0,cur=null,raf=0,target=null;
 function unlock(){
   if(!ctx){
-    try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+    setSession('playback');
     ctx=new (window.AudioContext||window.webkitAudioContext)();
-    comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.ratio.value=6;comp.connect(ctx.destination);
+    // ограничитель на выходе — страховка от хрипа
+    out=ctx.createGain();out.gain.value=1;
+    const lim=ctx.createDynamicsCompressor();lim.threshold.value=-1;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=0.002;lim.release.value=0.1;
+    out.connect(lim);lim.connect(ctx.destination);
   }
   if(ctx.state!=='running')ctx.resume();
 }
 const msg=t=>{$('msg').textContent=t};
+function setSession(t){try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}
+// микрофон включается только на время записи: пока он включён, iPhone приглушает звук
+function releaseMic(){
+  if(proc)proc.onaudioprocess=null;
+  if(mic)try{mic.src.disconnect();mic.proc.disconnect();mic.mute.disconnect()}catch(e){}
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=proc=mic=null;level=0;setSession('playback');
+}
 async function ensureMic(){
   if(stream)return true;
+  setSession('play-and-record');
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Микрофон здесь недоступен. Открой сайт в Safari или Chrome.');return false}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}
-  catch(e){msg(e&&e.name==='NotAllowedError'?'Нужно разрешить микрофон для этого сайта в настройках браузера.':'Микрофон не включился ('+((e&&e.name)||e)+').');return false}
+  catch(e){setSession('playback');msg(e&&e.name==='NotAllowedError'?'Нужно разрешить микрофон для этого сайта в настройках браузера.':'Микрофон не включился ('+((e&&e.name)||e)+').');return false}
   const src=ctx.createMediaStreamSource(stream),mute=ctx.createGain();
   proc=ctx.createScriptProcessor(2048,1,1);mute.gain.value=0;
-  src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+  src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);mic={src,proc,mute};
   proc.onaudioprocess=e=>{
     const d=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];level=Math.sqrt(s/d.length);
     if(rec){rec.push(new Float32Array(d));recLen+=d.length;if(recLen>=MAX*ctx.sampleRate)stopRec()}
@@ -104,7 +116,7 @@ async function startRec(t){
 }
 function stopRec(){
   if(!rec)return;
-  const chunks=rec;rec=null;
+  const chunks=rec;rec=null;releaseMic();
   const all=new Float32Array(recLen);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
   const clip=clean(all,ctx.sampleRate);
   if(!clip){msg('Ничего не слышно. Скажи громче и ближе к телефону.');render();return}
@@ -120,8 +132,13 @@ function clean(d,sr){ // обрезать тишину по краям и выр
   while(a<n&&r[a]<thr)a++;while(b>a&&r[b]<thr)b--;
   const s0=Math.max(0,(a-10)*hop),s1=Math.min(d.length,(b+15)*hop),out=d.slice(s0,s1);
   let m=0;for(const v of out)m=Math.max(m,Math.abs(v));
-  const k=Math.min(10,0.95/m),f=Math.min(out.length>>1,Math.round(sr*0.01));
-  for(let i=0;i<out.length;i++){let v=out[i]*k;if(i<f)v*=i/f;else if(i>=out.length-f)v*=(out.length-i)/f;out[i]=v}
+  const k=Math.min(10,0.95/m);for(let i=0;i<out.length;i++)out[i]*=k;
+  // сжатие динамики: тихие слоги подтягиваются к громким, иначе речь звучит тихо
+  const at=Math.exp(-1/(sr*0.005)),rl=Math.exp(-1/(sr*0.08)),ct=0.05,ratio=8;let env=0,m2=0;
+  for(let i=0;i<out.length;i++){const x=Math.abs(out[i]);env=x>env?at*env+(1-at)*x:rl*env+(1-rl)*x;if(env>ct)out[i]*=Math.pow(ct/env,1-1/ratio);m2=Math.max(m2,Math.abs(out[i]))}
+  // мягкое ограничение пиков (tanh): вершины волны скругляются, средняя громкость растёт
+  const k2=1/m2,SAT=3,ts=Math.tanh(SAT),f=Math.min(out.length>>1,Math.round(sr*0.01));
+  for(let i=0;i<out.length;i++){let v=0.98*Math.tanh(SAT*out[i]*k2)/ts;if(i<f)v*=i/f;else if(i>=out.length-f)v*=(out.length-i)/f;out[i]=v}
   return{d:out,sr};
 }
 function stopPlay(){
@@ -132,7 +149,7 @@ function play(clip,rv,then){
   if(!clip)return;unlock();stopPlay();
   const b=ctx.createBuffer(1,clip.d.length,clip.sr),o=b.getChannelData(0),n=clip.d.length;
   if(rv)for(let i=0;i<n;i++)o[i]=clip.d[n-1-i];else o.set(clip.d);
-  const s=ctx.createBufferSource();s.buffer=b;s.connect(comp);
+  const s=ctx.createBufferSource();s.buffer=b;s.connect(out);
   const t0=ctx.currentTime+0.02;s.start(t0);
   cur={s,clip,rv,t0,dur:b.duration};
   s.onended=()=>{if(cur&&cur.s===s){cur=null;cancelAnimationFrame(raf);drawWave();render();if(then)then()}};
@@ -224,9 +241,9 @@ function act(a){
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(b){unlock();act(b.dataset.act);return}
   const tb=e.target.closest('.tab');
-  if(tb&&tb.dataset.mode!==S.mode){if(rec){rec=null}stopPlay();S.mode=tb.dataset.mode;msg('');render()}
+  if(tb&&tb.dataset.mode!==S.mode){if(rec){rec=null;releaseMic()}stopPlay();S.mode=tb.dataset.mode;msg('');render()}
 });
-$('reset').addEventListener('click',()=>{if(rec)rec=null;stopPlay();S.score=[0,0];S.p=0;S.orig=S.imit=null;S.step='rec1';render()});
+$('reset').addEventListener('click',()=>{if(rec){rec=null;releaseMic()}stopPlay();S.score=[0,0];S.p=0;S.orig=S.imit=null;S.step='rec1';render()});
 setInterval(()=>{
   const l=document.querySelector('.big .lvl');if(l)l.style.width=(rec?Math.min(100,level*500):0)+'%';
   const sm=document.querySelector('.big.recon small');if(sm&&rec)sm.textContent=(ctx.currentTime-recStart).toFixed(1).replace('.',',')+' с из '+MAX;
