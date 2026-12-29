@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#12141c">
+<title>Наоборот</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#12141c;--ink:#fff;--mut:#9aa0b8;--card:#1f2331;--red:#e53935;--blue:#2f80ed;--green:#3fae49;--yel:#ffb81a}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 Inter,system-ui,sans-serif;overflow:hidden;touch-action:manipulation;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+.app{height:100dvh;max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:10px;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{margin:0;flex:1;font-family:Bungee,Impact,sans-serif;font-weight:400;font-size:24px}
+.tab{height:40px;padding:0 14px;border-radius:12px;background:var(--card);font-weight:700;opacity:.55}
+.tab.on{opacity:1;box-shadow:inset 0 0 0 2px var(--ink)}
+.score{display:flex;align-items:center;gap:8px;font-weight:800;font-variant-numeric:tabular-nums}
+.score span{flex:1;padding:8px 12px;border-radius:12px;background:var(--card);text-align:center}
+.score span.me{box-shadow:inset 0 0 0 2px var(--yel)}
+.score button{width:40px;height:40px;border-radius:12px;background:var(--card);color:var(--mut);font-size:20px}
+.steps{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.steps i{height:6px;border-radius:3px;background:var(--card)}
+.steps i.on{background:var(--yel)}
+.ins{margin:0;min-height:52px;font-size:19px;font-weight:700;line-height:1.3}
+.wave{height:64px;border-radius:12px;background:var(--card);position:relative;overflow:hidden}
+.wave canvas{position:absolute;inset:0;width:100%;height:100%}
+.main{flex:1;display:flex;flex-direction:column;gap:10px}
+.big{flex:1;min-height:120px;border-radius:24px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  font-size:clamp(22px,6.5vw,30px);font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+.big svg{width:64px;height:64px}
+.big small{font-size:15px;font-weight:700;opacity:.85;font-variant-numeric:tabular-nums}
+.big .lvl{position:absolute;left:0;bottom:0;height:8px;width:0;background:rgba(255,255,255,.75)}
+.red{background:var(--red)}.blue{background:var(--blue)}.green{background:var(--green)}.yel{background:var(--yel);color:#2a1a00}
+.big.recon{animation:pulse 1s infinite}
+@keyframes pulse{50%{filter:brightness(1.25)}}
+.big.playing{filter:brightness(1.15)}
+.sec{display:flex;flex-wrap:wrap;gap:8px}
+.sec button{flex:1 1 40%;height:54px;border-radius:14px;background:var(--card);font-weight:700;font-size:16px}
+.sec button.go{background:var(--ink);color:var(--bg)}
+.msg{margin:0;color:#ffb3b3;font-weight:700;text-align:center;min-height:0}
+.msg:empty{display:none}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){.big.recon{animation:none}}
+</style></head><body>
+<div class="app">
+  <div class="top"><h1>Наоборот</h1><button class="tab on" data-mode="game">Игра</button><button class="tab" data-mode="free">Просто</button></div>
+  <div id="gameHead">
+    <div class="score"><span id="s0">Игрок 1: 0</span><span id="s1">Игрок 2: 0</span><button id="reset" aria-label="Начать заново">↺</button></div>
+  </div>
+  <div class="steps" id="steps"><i></i><i></i><i></i><i></i><i></i></div>
+  <p class="ins" id="ins"></p>
+  <div class="wave"><canvas id="wave"></canvas></div>
+  <p class="msg" id="msg"></p>
+  <div class="main" id="main"></div>
+  <div class="sec" id="sec"></div>
+</div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const MAX=8; // секунд на запись
+const ICON={
+  mic:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  stop:'<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
+  fwd:'<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',
+  rev:'<svg viewBox="0 0 24 24"><path d="M17 4L4 12l13 8z" fill="currentColor"/></svg>'
+};
+const S={mode:'game',step:'rec1',p:0,score:[0,0],orig:null,imit:null,free:null};
+const g=()=>1-S.p;
+
+// ---------- звук ----------
+let ctx=null,comp=null,stream=null,proc=null,rec=null,recLen=0,recStart=0,level=0,cur=null,raf=0,target=null;
+function unlock(){
+  if(!ctx){
+    try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.ratio.value=6;comp.connect(ctx.destination);
+  }
+  if(ctx.state!=='running')ctx.resume();
+}
+const msg=t=>{$('msg').textContent=t};
+async function ensureMic(){
+  if(stream)return true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('Микрофон здесь недоступен. Открой сайт в Safari или Chrome.');return false}
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}
+  catch(e){msg(e&&e.name==='NotAllowedError'?'Нужно разрешить микрофон для этого сайта в настройках браузера.':'Микрофон не включился ('+((e&&e.name)||e)+').');return false}
+  const src=ctx.createMediaStreamSource(stream),mute=ctx.createGain();
+  proc=ctx.createScriptProcessor(2048,1,1);mute.gain.value=0;
+  src.connect(proc);proc.connect(mute);mute.connect(ctx.destination);
+  proc.onaudioprocess=e=>{
+    const d=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<d.length;i++)s+=d[i]*d[i];level=Math.sqrt(s/d.length);
+    if(rec){rec.push(new Float32Array(d));recLen+=d.length;if(recLen>=MAX*ctx.sampleRate)stopRec()}
+  };
+  return true;
+}
+async function startRec(t){
+  unlock();stopPlay();msg('');
+  if(!await ensureMic())return;
+  if(ctx.state!=='running')await ctx.resume();
+  target=t;rec=[];recLen=0;recStart=ctx.currentTime;render();
+}
+function stopRec(){
+  if(!rec)return;
+  const chunks=rec;rec=null;
+  const all=new Float32Array(recLen);let o=0;for(const c of chunks){all.set(c,o);o+=c.length}
+  const clip=clean(all,ctx.sampleRate);
+  if(!clip){msg('Ничего не слышно. Скажи громче и ближе к телефону.');render();return}
+  S[target]=clip;
+  if(S.mode==='game'){if(target==='orig')S.step='listen';else if(target==='imit')S.step='guess'}
+  render();
+}
+function clean(d,sr){ // обрезать тишину по краям и выровнять громкость
+  const hop=Math.round(sr*0.01),n=Math.floor(d.length/hop),r=new Float32Array(n);let pk=0;
+  for(let i=0;i<n;i++){let s=0;for(let j=i*hop;j<(i+1)*hop;j++)s+=d[j]*d[j];r[i]=Math.sqrt(s/hop);if(r[i]>pk)pk=r[i]}
+  if(pk<0.01)return null;
+  const thr=Math.max(0.006,pk*0.08);let a=0,b=n-1;
+  while(a<n&&r[a]<thr)a++;while(b>a&&r[b]<thr)b--;
+  const s0=Math.max(0,(a-10)*hop),s1=Math.min(d.length,(b+15)*hop),out=d.slice(s0,s1);
+  let m=0;for(const v of out)m=Math.max(m,Math.abs(v));
+  const k=Math.min(10,0.95/m),f=Math.min(out.length>>1,Math.round(sr*0.01));
+  for(let i=0;i<out.length;i++){let v=out[i]*k;if(i<f)v*=i/f;else if(i>=out.length-f)v*=(out.length-i)/f;out[i]=v}
+  return{d:out,sr};
+}
+function stopPlay(){
+  if(cur){const c=cur;cur=null;c.s.onended=null;try{c.s.stop()}catch(e){}}
+  cancelAnimationFrame(raf);drawWave();render();
+}
+function play(clip,rv,then){
+  if(!clip)return;unlock();stopPlay();
+  const b=ctx.createBuffer(1,clip.d.length,clip.sr),o=b.getChannelData(0),n=clip.d.length;
+  if(rv)for(let i=0;i<n;i++)o[i]=clip.d[n-1-i];else o.set(clip.d);
+  const s=ctx.createBufferSource();s.buffer=b;s.connect(comp);
+  const t0=ctx.currentTime+0.02;s.start(t0);
+  cur={s,clip,rv,t0,dur:b.duration};
+  s.onended=()=>{if(cur&&cur.s===s){cur=null;cancelAnimationFrame(raf);drawWave();render();if(then)then()}};
+  render();
+  const tick=()=>{if(!cur)return;drawWave(cur.clip,cur.rv,(ctx.currentTime-cur.t0)/cur.dur);raf=requestAnimationFrame(tick)};tick();
+}
+
+// ---------- волна ----------
+const cv=$('wave'),cx=cv.getContext('2d');
+function drawWave(clip,rv,prog){
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+  if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);
+  clip=clip||shownClip();if(!clip)return;
+  const d=clip.d,n=d.length,cols=Math.max(1,Math.floor(W/3));
+  for(let c=0;c<cols;c++){
+    let m=0;const a=Math.floor(c/cols*n),b=Math.floor((c+1)/cols*n);
+    for(let i=a;i<b;i+=4)m=Math.max(m,Math.abs(d[rv?n-1-i:i]));
+    const h=Math.max(2,m*(H-10)),x=c*3;
+    cx.fillStyle=prog!=null&&c/cols<prog?(rv?'#2f80ed':'#ffb81a'):'#4a5270';
+    cx.fillRect(x,(H-h)/2,2,h);
+  }
+}
+function shownClip(){
+  if(S.mode==='free')return S.free;
+  return{rec1:S.orig,listen:S.orig,rec2:S.imit||S.orig,guess:S.imit,answer:S.orig}[S.step];
+}
+
+// ---------- шаги игры ----------
+const big=(cls,icon,label,act,small)=>`<button class="big ${cls}" data-act="${act}">${ICON[icon]}<span>${label}</span>${small?`<small>${small}</small>`:''}<i class="lvl"></i></button>`;
+const recBtn=(t,label)=>rec&&target===t
+  ?big('red recon','stop','Стоп','stop','0,0 с')
+  :big('red','mic',label,'rec:'+t,'');
+function render(){
+  const pl=(k,rv)=>cur&&cur.clip===S[k]&&cur.rv===rv?' playing':'';
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.mode===S.mode));
+  $('gameHead').classList.toggle('hide',S.mode!=='game');$('steps').classList.toggle('hide',S.mode!=='game');
+  let ins='',main='',sec=[];
+  if(S.mode==='free'){
+    ins='Запиши что угодно и послушай наоборот.';
+    main=recBtn('free','Записать')+big('green'+pl('free',false),'fwd','Слушать','fwd:free')+big('blue'+pl('free',true),'rev','Наоборот','rev:free');
+  }else{
+    const P=S.p+1,G=g()+1;
+    $('s0').textContent='Игрок 1: '+S.score[0];$('s1').textContent='Игрок 2: '+S.score[1];
+    $('s0').classList.toggle('me',S.p===0);$('s1').classList.toggle('me',S.p===1);
+    const n={rec1:1,listen:2,rec2:3,guess:4,answer:5}[S.step];
+    document.querySelectorAll('.steps i').forEach((el,i)=>el.classList.toggle('on',i<n));
+    if(S.step==='rec1'){
+      ins=`Загадывает игрок ${P}. Игрок ${G}, закрой уши! Скажи слово.`;
+      main=recBtn('orig','Записать слово');
+    }else if(S.step==='listen'){
+      ins=`Игрок ${G}, слушай наоборот и запоминай, как звучит.`;
+      main=big('blue'+pl('orig',true),'rev','Слушать наоборот','rev:orig');
+      sec=[['Переписать слово','redo1'],['Готов повторить →','to3','go']];
+    }else if(S.step==='rec2'){
+      ins=`Игрок ${G}, повтори вслух так, как услышал.`;
+      main=recBtn('imit','Записать повтор');
+      sec=[['Ещё раз послушать наоборот','rev:orig']];
+    }else if(S.step==='guess'){
+      ins=`Переверни свою запись. Какое слово получилось?`;
+      main=big('green'+pl('imit',true),'rev','Перевернуть мою запись','rev:imit');
+      sec=[['Задание наоборот','rev:orig'],['Переписать повтор','redo2'],['Показать ответ →','to5','go']];
+    }else{
+      ins=`Вот что загадал игрок ${P}. Угадал?`;
+      main=big('yel'+pl('orig',false),'fwd','Слушать оригинал','fwd:orig');
+      sec=[['Сравнить','cmp'],['Не угадал','lose'],['Угадал! +1','win','go']];
+    }
+  }
+  $('ins').textContent=ins;$('main').innerHTML=main;
+  $('sec').innerHTML=sec.map(([t,a,c])=>`<button data-act="${a}"${c?` class="${c}"`:''}>${t}</button>`).join('');
+  if(!cur)drawWave();
+}
+function next(){S.p=g();S.orig=S.imit=null;S.step='rec1';msg('');render()}
+function act(a){
+  const [k,t]=a.split(':');
+  if(k==='rec'){startRec(t);return}
+  if(k==='stop'){stopRec();return}
+  if(k==='fwd'||k==='rev'){play(S[t],k==='rev');return}
+  stopPlay();
+  if(k==='redo1'){S.orig=null;S.imit=null;S.step='rec1'}
+  else if(k==='to3')S.step='rec2';
+  else if(k==='redo2'){S.imit=null;S.step='rec2'}
+  else if(k==='to5')S.step='answer';
+  else if(k==='cmp'){play(S.imit,true,()=>setTimeout(()=>play(S.orig,false),350));return}
+  else if(k==='win'){S.score[g()]++;next();return}
+  else if(k==='lose'){next();return}
+  render();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(b){unlock();act(b.dataset.act);return}
+  const tb=e.target.closest('.tab');
+  if(tb&&tb.dataset.mode!==S.mode){if(rec){rec=null}stopPlay();S.mode=tb.dataset.mode;msg('');render()}
+});
+$('reset').addEventListener('click',()=>{if(rec)rec=null;stopPlay();S.score=[0,0];S.p=0;S.orig=S.imit=null;S.step='rec1';render()});
+setInterval(()=>{
+  const l=document.querySelector('.big .lvl');if(l)l.style.width=(rec?Math.min(100,level*500):0)+'%';
+  const sm=document.querySelector('.big.recon small');if(sm&&rec)sm.textContent=(ctx.currentTime-recStart).toFixed(1).replace('.',',')+' с из '+MAX;
+},80);
+new ResizeObserver(()=>{if(!cur)drawWave()}).observe(cv);
+document.addEventListener('contextmenu',e=>e.preventDefault());
+render();
+}
+</script>
+</body></html>
