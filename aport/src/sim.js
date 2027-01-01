@@ -12,18 +12,21 @@ export const MAG = 30, RELOAD = 2.45, RATE = 0.1;
 export const G = { state: 'menu', ents: [], me: null, score: { ct: 0, t: 0 }, round: 0, t: 0, left: 0, goal: 5, diff: DIFF.normal, team: 'ct', roundTime: 120, hunt: false, hist: [] };
 let emit = () => { }; export const on = f => emit = f;
 
-function ent(id, team, name, bot) { return { id, team, name, bot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, lastShot: -9, pp: 0, py: 0, kills: 0, deaths: 0, stride: 0, dead: 0, deadDir: 1, step: 0, spot: 0, B: null, pinY: Math.random() * 6 }; }
+function ent(id, team, name, bot) { return { id, team, name, bot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, lastShot: -9, pp: 0, py: 0, kills: 0, deaths: 0, stride: 0, dead: 0, deadDir: 1, step: 0, spot: 0, B: null, net: null, nt: null, pinY: Math.random() * 6 }; }
 export const eye = e => e.y + (e.duck ? W.EYE_DUCK : W.EYE_STAND);
-export function newMatch(team, diff, goal, auto) {
-  G.ents = []; G.team = team; G.diff = DIFF[diff]; G.goal = goal; G.score = { ct: 0, t: 0 }; G.round = 0; G.hist = [];
-  for (const tm of ['ct', 't']) for (let i = 0; i < 5; i++) { const me = tm === team && i === 0 && !auto; const e = ent(G.ents.length, tm, me ? 'Ты' : NAMES[tm][i], !me); G.ents.push(e); if (me) G.me = e; } if (auto) G.me = null;
+// humans: [{team, name, me}] — живые игроки; остальные места занимают боты. net у бойца — запись о госте по сети
+export function newMatch(team, diff, goal, auto, humans) {
+  G.client = false; G.me = null; const hs = humans || (auto ? [] : [{ team, name: 'Ты', me: true }]); G.ents = []; G.team = team; G.diff = DIFF[diff]; G.goal = goal; G.score = { ct: 0, t: 0 }; G.round = 0; G.hist = [];
+  for (const tm of ['ct', 't']) { const q = hs.filter(h => h.team === tm); for (let i = 0; i < 5; i++) { const h = q[i], e = ent(G.ents.length, tm, h ? h.name : NAMES[tm][i], !h); G.ents.push(e); if (h) { h.eid = e.id; if (h.me) G.me = e; else e.net = h; } } }
   newRound();
 }
+export function brain(e) { return { path: null, pi: 0, think: Math.random() * 0.12, wait: 0, tgt: null, see: 0, react: 0, burst: 0, hold: 0, ex: 0, ey: 0, ext: 0, eyt: 0, on: 0, last: null, strafe: 0, strafeT: 0, crouch: false, stuck: 0, bx: e.x, bz: e.z, look: null, lookT: 0, jump: false, w: [rand(1, 2.6), rand(1, 2.6), rand(1, 2.2), rand(1, 2.2), rand(1, 1.6)], first: true, role: Math.random() }; }
+const fresh = (x, z, yaw) => ({ x, y: 0, z, ox: x, oy: 0, oz: z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, pp: 0, py: 0, dead: 0, step: 0, spot: 0, nt: null });
 export function newRound() {
   G.round++; G.state = 'freeze'; G.t = 2.2; G.left = G.roundTime; G.hunt = false; const ord = { ct: [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5), t: [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5) }, n = { ct: 0, t: 0 };
   for (const e of G.ents) {
-    const [x, z] = W.SPAWN[e.team][ord[e.team][n[e.team]++]]; Object.assign(e, { x, y: 0, z, vx: 0, vy: 0, vz: 0, yaw: e.team === 'ct' ? 0 : Math.PI, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, pp: 0, py: 0, dead: 0, step: 0, spot: 0 });
-    if (e.bot) e.B = { path: null, pi: 0, think: Math.random() * 0.12, wait: 0, tgt: null, see: 0, react: 0, burst: 0, hold: 0, ex: 0, ey: 0, ext: 0, eyt: 0, on: 0, last: null, strafe: 0, strafeT: 0, crouch: false, stuck: 0, bx: x, bz: z, look: null, lookT: 0, jump: false, w: [rand(1, 2.6), rand(1, 2.6), rand(1, 2.2), rand(1, 2.2), rand(1, 1.6)], first: true, role: Math.random() };
+    const [x, z] = W.SPAWN[e.team][ord[e.team][n[e.team]++]]; Object.assign(e, fresh(x, z, e.team === 'ct' ? 0 : Math.PI));
+    if (e.bot) e.B = brain(e);
   }
   emit('round');
 }
@@ -50,12 +53,23 @@ export function fire(e) {
   // отдача: сперва вверх, потом начинает водить
   const k = e.duck ? 0.75 : 1; e.pp += 0.0175 * k * Math.max(0, 1 - e.pp / 0.125); e.py = clamp(e.py + (Math.sin(e.shots * 0.62 + e.pinY) * 0.011 * Math.min(1, e.shots / 5) + rand(-0.003, 0.003)) * k, -0.06, 0.06); e.shots++; e.lastShot = G.t2;
   const x = ox + dx * t, y = oy + dy * t, z = oz + dz * t; emit('shot', e, x, y, z, wh, vic, part);
-  for (const q of G.ents) if (q.bot && q.alive && q.team !== e.team && !q.B.tgt) { const d = Math.hypot(q.x - e.x, q.z - e.z); if (d < 24 && Math.random() < 0.1) { q.B.last = { x: e.x + rand(-2, 2), y: e.y, z: e.z + rand(-2, 2), t: G.t2 }; if (d < 16) { q.B.look = Math.atan2(-(e.x - q.x), -(e.z - q.z)); q.B.lookT = 0.8; } } }
-  if (vic) damage(vic, e, (part === 'head' ? (e.bot && G.diff.head < 0.3 ? 62 : 122) : part === 'legs' ? 26 : 34) * Math.pow(0.985, t / 3), part === 'head', dx, dz);
+  alertBots(e);
+  if (vic && !G.client) damage(vic, e, dmgOf(e, part, t), part === 'head', dx, dz);
   return true;
 }
+const dmgOf = (e, part, t) => (part === 'head' ? (e.bot && G.diff.head < 0.3 ? 62 : 122) : part === 'legs' ? 26 : 34) * Math.pow(0.985, t / 3);
+function alertBots(e) {
+  for (const q of G.ents) if (q.bot && q.alive && q.team !== e.team && !q.B.tgt) { const d = Math.hypot(q.x - e.x, q.z - e.z); if (d < 24 && Math.random() < 0.1) { q.B.last = { x: e.x + rand(-2, 2), y: e.y, z: e.z + rand(-2, 2), t: G.t2 }; if (d < 16) { q.B.look = Math.atan2(-(e.x - q.x), -(e.z - q.z)); q.B.lookT = 0.8; } } }
+}
+// выстрел гостя: он сам считает попадание по своей картинке, хозяин проверяет, что оно возможно
+export function netShot(e, x, y, z, wh, vic, part) {
+  if (!e.alive || G.state !== 'live' && G.state !== 'end') return false; e.tok = Math.min(4, (e.tok ?? 4) + (G.t2 - (e.tokT || 0)) / (RATE * 0.9)); e.tokT = G.t2; if (e.tok < 1) return false; e.tok--;
+  if (vic && (!vic.alive || vic.team === e.team || Math.hypot(vic.x - x, vic.z - z) > 3.5)) vic = null; const d = Math.hypot(x - e.x, z - e.z) || 1;
+  e.lastShot = G.t2; emit('shot', e, x, y, z, wh, vic, part); alertBots(e); if (vic) damage(vic, e, dmgOf(e, part, d), part === 'head', (x - e.x) / d, (z - e.z) / d); return true;
+}
+
 function damage(v, a, dmg, head, dx, dz) {
-  if (G.state !== 'live') return; if (!v.bot) dmg *= G.diff.dmg; v.hp -= dmg; v.vx *= 0.6; v.vz *= 0.6; v.pp += 0.012; emit('hurt', v, a, head);
+  if (G.state !== 'live') return; if (!v.bot && a.bot) dmg *= G.diff.dmg; v.hp -= dmg; v.vx *= 0.6; v.vz *= 0.6; v.pp += 0.012; emit('hurt', v, a, head);
   if (v.bot && v.hp > 0 && !v.B.tgt) { v.B.look = Math.atan2(-(a.x - v.x), -(a.z - v.z)); v.B.lookT = 1; v.B.last = { x: a.x, y: a.y, z: a.z, t: G.t2 }; v.B.wait = 0; v.B.path = null; }
   if (v.hp <= 0) { v.hp = 0; v.alive = false; v.dead = 0.001; v.deaths++; a.kills++; v.deadDir = (dx * -Math.sin(v.yaw) + dz * -Math.cos(v.yaw)) > 0 ? -1 : 1; for (const q of G.ents) if (q.B && q.B.tgt === v) { q.B.tgt = null; q.B.see = 0; } emit('kill', a, v, head); check(); }
 }
@@ -113,8 +127,11 @@ function botTick(e, dt) {
 }
 function phys(e, wx, wz, speed, jump, duck, dt) {
   e.land = 0; if (W.move(e, wx, wz, speed, jump, duck, dt)) emit('jump', e); if (e.land > 4) emit('land', e, e.land); e.step *= Math.exp(-dt * 13);
-  const sp = Math.hypot(e.vx, e.vz); if (e.ground && sp > 3.3) { e.stride += sp * dt; if (e.stride > 2.05) { e.stride = 0; emit('step', e); if (!e.bot) for (const q of G.ents) if (q.bot && q.alive && q.team !== e.team && !q.B.tgt && Math.abs(q.y - e.y) < 2 && Math.hypot(q.x - e.x, q.z - e.z) < 8 && Math.random() < 0.25) { q.B.look = Math.atan2(-(e.x - q.x), -(e.z - q.z)); q.B.lookT = 0.9; } } }
+  stride(e, dt);
   if (e.y < -8) { e.y = 1; e.vy = 0; }
+}
+function stride(e, dt) {
+  const sp = Math.hypot(e.vx, e.vz); if (e.ground && sp > 3.3) { e.stride += sp * dt; if (e.stride > 2.05) { e.stride = 0; emit('step', e); if (!e.bot) for (const q of G.ents) if (q.bot && q.alive && q.team !== e.team && !q.B.tgt && Math.abs(q.y - e.y) < 2 && Math.hypot(q.x - e.x, q.z - e.z) < 8 && Math.random() < 0.25) { q.B.look = Math.atan2(-(e.x - q.x), -(e.z - q.z)); q.B.lookT = 0.9; } } }
 }
 /* ============ ШАГ ИГРЫ ============ */
 export function tick(dt, inp) { // inp: {x, z (вбок/вперёд -1..1), fire, jump, duck, walk}
@@ -125,9 +142,24 @@ export function tick(dt, inp) { // inp: {x, z (вбок/вперёд -1..1), fir
   for (const e of G.ents) {
     e.ox = e.x; e.oy = e.y; e.oz = e.z;
     if (!e.alive) { e.dead += dt; if (!e.ground) { const f = W.floorBelow(e.x, e.y + 0.3, e.z, 8); if (f !== null) { e.vy -= W.GRAV * dt; e.y = Math.max(f, e.y + e.vy * dt); if (e.y <= f) e.ground = true; } } continue; }
-    if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.ammo = MAG; } }
-    if (G.t2 - e.lastShot > 0.13) { const k = Math.hypot(e.pp, e.py), n = Math.max(0, k - (0.12 + k * 5.5) * dt); if (k > 0) { e.pp *= n / k; e.py *= n / k; } e.shots = Math.max(0, e.shots - dt * 22); }
-    if (e.bot) botTick(e, dt);
-    else if (inp) { const s = Math.sin(e.yaw), c = Math.cos(e.yaw), fr = G.state === 'freeze', wx = fr ? 0 : inp.x * c - inp.z * s, wz = fr ? 0 : -inp.x * s - inp.z * c; if (inp.fire && !fr) fire(e); phys(e, wx, wz, inp.walk ? W.SPEED_WALK : W.SPEED, inp.jump && !fr, inp.duck, dt); }
+    if (e.net) { follow(e, dt); continue; }
+    if (e.bot) { guns(e, dt); botTick(e, dt); } else if (inp) own(e, dt, inp);
   }
 }
+function guns(e, dt) {
+  if (e.reload > 0) { e.reload -= dt; if (e.reload <= 0) { e.reload = 0; e.ammo = MAG; } }
+  if (G.t2 - e.lastShot > 0.13) { const k = Math.hypot(e.pp, e.py), n = Math.max(0, k - (0.12 + k * 5.5) * dt); if (k > 0) { e.pp *= n / k; e.py *= n / k; } e.shots = Math.max(0, e.shots - dt * 22); }
+}
+function own(e, dt, inp) { guns(e, dt); const s = Math.sin(e.yaw), c = Math.cos(e.yaw), fr = G.state === 'freeze', wx = fr ? 0 : inp.x * c - inp.z * s, wz = fr ? 0 : -inp.x * s - inp.z * c; if (inp.fire && !fr) fire(e); phys(e, wx, wz, inp.walk ? W.SPEED_WALK : W.SPEED, inp.jump && !fr, inp.duck, dt); }
+function follow(e, dt) { // гость у хозяина: плавно тянем к присланному месту
+  const n = e.nt; if (!n) return; const d = Math.hypot(n.x - e.x, n.z - e.z), k = d > 4 ? 1 : Math.min(1, dt * 20); e.x += (n.x - e.x) * k; e.y += (n.y - e.y) * k; e.z += (n.z - e.z) * k; e.yaw = wrap(e.yaw + wrap(n.yaw - e.yaw) * Math.min(1, dt * 25)); e.pitch += (n.pitch - e.pitch) * Math.min(1, dt * 25); e.vx = n.vx; e.vz = n.vz; e.step = 0; stride(e, dt);
+}
+/* ============ ГОСТЬ: считает только себя, остальных показывает по данным хозяина ============ */
+export function clientTick(dt, inp) {
+  G.t2 = (G.t2 || 0) + dt; if (G.state === 'menu' || G.state === 'over') return; if (G.state === 'live') G.left = Math.max(0, G.left - dt); else G.t = Math.max(0, G.t - dt);
+  for (const e of G.ents) { if (e === G.me) { e.ox = e.x; e.oy = e.y; e.oz = e.z; } if (!e.alive) { e.dead += dt; continue; } if (e === G.me) own(e, dt, inp); else stride(e, dt); }
+}
+export function clientMatch(m) { // m: {id, ents:[[team,name]], goal, diff, round, score, st, left, t}
+  G.client = true; G.ents = m.ents.map(([t, n], i) => ent(i, t, n, false)); G.me = G.ents[m.id]; G.team = G.me.team; G.goal = m.goal; G.diff = DIFF[m.diff] || DIFF.normal; G.round = m.round; G.score = { ct: m.score[0], t: m.score[1] }; G.state = m.st; G.left = m.left; G.t = m.t; G.hunt = false;
+}
+export function clientRound(r, sp) { G.round = r; G.state = 'freeze'; G.t = 2.2; G.left = G.roundTime; G.hunt = false; G.ents.forEach((e, i) => Object.assign(e, fresh(...sp[i]))); emit('round'); }

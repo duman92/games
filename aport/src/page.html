@@ -31,13 +31,23 @@ h1 em{font-style:normal;color:var(--gold);font-size:.62em}
 .rng{display:flex;align-items:center;gap:12px;font-size:14px}.rng span{flex:0 0 130px;opacity:.75}.rng input{flex:1;min-width:0;height:34px;accent-color:var(--gold)}
 .keys{font-size:14px;opacity:.7}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-@media (orientation:landscape) and (max-height:520px){.box{max-width:640px;gap:9px}#menu .box{display:grid;grid-template-columns:1fr 1fr;gap:9px 18px;align-content:center}#menu h1,#menu .box>p,#teamsW,#play{grid-column:1/-1}#menu .box>p{display:none}#menu .two{display:contents}.seg button{min-height:40px}#teams button{min-height:46px}.go{min-height:50px}h1{font-size:34px}}
-#pause,#over{background:rgba(35,21,18,.9)}#pause .box,#over .box{max-width:680px;margin:0 auto}.btns{display:grid;grid-template-columns:2fr 1fr;gap:12px}.btns .alt{min-height:58px}
+@media (orientation:landscape) and (max-height:520px){.box{max-width:640px;gap:9px}#menu .box{display:grid;grid-template-columns:1fr 1fr;gap:9px 18px;align-content:center}#menu h1,#menu .box>p,#teamsW,#playW{grid-column:1/-1}#menu .box>p{display:none}#menu .two{display:contents}.seg button{min-height:40px}#teams button{min-height:46px}.go{min-height:50px}h1{font-size:34px}}
+#pause,#over,#net,#lobby{background:rgba(35,21,18,.9)}#pause .box,#over .box,#net .box,#lobby .box{max-width:680px;margin:0 auto}#lHost{display:flex;flex-direction:column;gap:12px}.btns{display:grid;grid-template-columns:2fr 1fr;gap:12px}.btns .alt{min-height:58px}
 @media (orientation:landscape) and (max-height:520px){#pause .rngs{display:grid;grid-template-columns:1fr 1fr;gap:20px}#pause .rng span{flex-basis:auto}#pause h1{font-size:24px!important}#pause td,#pause th,#over td,#over th{padding:2px 8px;font-size:14px}.btns .alt{min-height:50px}#over h2{font-size:28px}}
 @media (orientation:portrait){.scr{background:rgba(35,21,18,.8)}.box{margin:0 auto}}
 table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:4px 8px;text-align:right;font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{color:var(--c);font-weight:700;border-bottom:2px solid var(--c)}thead th+th{font-weight:500;font-size:13px}tr.me{background:rgba(255,196,90,.22);font-weight:700}tr.x td{opacity:.5}tr.me.x td{opacity:.8}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:520px){.tabs{grid-template-columns:1fr}}
 #over h2{font-size:clamp(30px,8vmin,50px);color:var(--c)}
+/* сеть */
+.fld{display:block;width:100%;min-height:50px;border-radius:10px;background:rgba(255,244,228,.12);padding:0 14px;font-weight:700;font-size:18px;-webkit-user-select:text;user-select:text}.fld:focus{outline:3px solid var(--gold)}#nCode{letter-spacing:.3em;font-variant-numeric:tabular-nums}
+#net .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;align-items:end}#net .cols .go,#net .cols .alt{width:100%}#nNote{min-height:1.35em;color:var(--gold);opacity:1}#net.busy button:not(#nBack){opacity:.45;pointer-events:none}
+.room{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}#lQr{width:min(34vmin,170px);background:#fff;border-radius:12px;overflow:hidden;line-height:0}#lQr svg{width:100%;height:auto;display:block}#lCode{font-size:clamp(34px,11vmin,58px);line-height:1;color:var(--gold)}
+.lt{display:grid;grid-template-columns:1fr 1fr;gap:12px}.lt button{min-height:112px;border-radius:11px;background:rgba(255,244,228,.08);padding:9px 13px;text-align:left;display:flex;flex-direction:column;gap:2px;border-top:4px solid var(--ct)}.lt button#l_t{border-color:var(--tt)}.lt small{opacity:.7;margin-top:auto;font-size:14px}.lt .me{color:var(--gold);font-weight:700}s{text-decoration:none;opacity:.65;font-size:13px;font-weight:500}
+@media (max-width:520px){#net .cols{grid-template-columns:1fr}}
+@media (orientation:landscape) and (max-height:520px){#lobby .box{max-width:780px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:10px 20px;align-content:center}#lobby .lt button{min-height:96px;font-size:15px}#lHost{display:contents}#lobby .foot{grid-column:1/-1}#net .box{gap:8px}#net h1{font-size:26px}.fld{min-height:44px}#net .go,#net .alt{min-height:46px}#lQr{width:112px}#lobby .sets{display:grid;grid-template-columns:3fr 2fr;gap:10px}#lWait{align-self:center}}
+#netBar{position:absolute;left:calc(12px + var(--sl));top:calc(16px + var(--st) + clamp(96px,24vmin,150px));font-size:13px;pointer-events:none}@media (orientation:portrait){#netBar{top:calc(64px + var(--st) + clamp(96px,24vmin,150px))}}
+#lost{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:rgba(35,21,18,.85);border-radius:12px;padding:12px 20px;text-align:center;max-width:86vw}
+#toast{position:fixed;left:50%;top:calc(58px + var(--st));transform:translateX(-50%);z-index:7;background:var(--ink);color:var(--dark);font-weight:700;border-radius:10px;padding:8px 16px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw}#toast.on{opacity:1}
 /* экран боя */
 #hud{position:fixed;inset:0;z-index:3;touch-action:none}body:not(.touch) #hud{pointer-events:none}
 #hud .t{position:absolute;text-shadow:0 1px 3px rgba(0,0,0,.75)}
@@ -84,6 +94,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:4px 8px;t
   <button class="b" id="bDuck" data-b="duck" aria-label="Присесть"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7M5 20h14"/></svg></button>
   <button class="b" id="bRel" data-b="reload" aria-label="Перезарядка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg></button>
   <button class="b" id="bPause" data-b="pause" aria-label="Пауза"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>
+  <div id="netBar" class="t hide">Игра по сети</div><div id="lost" class="hide">Нет связи с хозяином. Может, он свернул игру…</div>
   <div id="tab" class="tabs hide"></div>
 </div>
 <section class="scr hide" id="menu"><div class="box">
@@ -96,19 +107,35 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:4px 8px;t
   <div><div class="lab">Автоогонь по врагу в прицеле</div><div class="seg" id="autos"><button data-v="false">Нет</button><button data-v="true">Да</button></div></div></div>
   <label class="rng"><span>Скорость обзора</span><input type="range" id="sens" min="0.4" max="2.2" step="0.05"></label>
   <label class="rng hide"><span>Громкость</span><input type="range" id="vol" min="0" max="1" step="0.05"></label>
-  <button class="go mono" id="play">В бой</button>
+  <div class="btns" id="playW"><button class="go mono" id="play">В бой</button><button class="alt" id="toNet">По сети</button></div>
   <p class="keys">На компьютере: WASD, мышь, пробел, Ctrl или C присесть, Shift тихий шаг, R перезарядка, Tab счёт.</p>
 </div></section>
 <section class="scr hide" id="pause"><div class="box">
-  <h1 class="mono" style="font-size:30px">Пауза</h1><div class="tabs" id="pTab"></div>
+  <h1 class="mono" style="font-size:30px">Пауза</h1><div class="tabs" id="pTab"></div><p id="pNet" class="keys hide"></p>
   <div class="rngs"><label class="rng"><span>Скорость обзора</span><input type="range" id="sens2" min="0.4" max="2.2" step="0.05"></label>
   <label class="rng"><span>Громкость</span><input type="range" id="vol2" min="0" max="1" step="0.05"></label></div>
   <div class="btns"><button class="go mono" id="cont">Продолжить</button><button class="alt" id="toMenu">В меню</button></div>
 </div></section>
 <section class="scr hide" id="over"><div class="box">
-  <h2 class="mono" id="oT"></h2><p id="oS"></p><div class="tabs" id="oTab"></div>
+  <h2 class="mono" id="oT"></h2><p id="oS"></p><div class="tabs" id="oTab"></div><p id="oWait" class="hide">Ждём, когда хозяин начнёт новый матч.</p>
   <div class="btns"><button class="go mono" id="again">Ещё матч</button><button class="alt" id="toMenu2">В меню</button></div>
 </div></section>
+<section class="scr hide" id="net"><div class="box">
+  <h1 class="mono" style="font-size:30px">По сети</h1>
+  <p>Один создаёт комнату, остальные входят по коду. Все телефоны в одном Wi-Fi.</p>
+  <label><span class="lab">Как тебя зовут</span><input class="fld" id="nName" maxlength="12" autocomplete="off" placeholder="Имя"></label>
+  <div class="cols"><label><span class="lab">Код комнаты</span><input class="fld" id="nCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></label><button class="alt" id="nJoin">Войти по коду</button></div>
+  <p id="nNote" role="status"></p>
+  <div class="btns"><button class="go mono" id="nHost">Создать игру</button><button class="alt" id="nBack">Назад</button></div>
+</div></section>
+<section class="scr hide" id="lobby"><div class="box">
+  <div class="room"><div id="lQr"></div><div><div class="lab">Код комнаты</div><div class="mono" id="lCode"></div><p class="keys">Наведи камеру другого телефона на квадрат или введи код.</p></div></div>
+  <div class="lt"><button id="l_ct"></button><button id="l_t"></button></div>
+  <div id="lHost"><div class="sets"><div><div class="lab">Боты</div><div class="seg" id="diffs2"><button data-v="easy">Легко</button><button data-v="normal">Средне</button><button data-v="hard">Сложно</button></div></div><div><div class="lab">До побед</div><div class="seg" id="goals2"><button data-v="3">3</button><button data-v="5">5</button><button data-v="8">8</button></div></div></div><button class="go mono" id="lGo" style="width:100%">Начать</button></div>
+  <p id="lWait" class="hide">Нажми на команду, чтобы перейти в неё. Бой начнёт хозяин.</p>
+  <div class="two foot"><button class="alt" id="lShare">Отправить ссылку</button><button class="alt" id="lLeave">Выйти</button></div>
+</div></section>
+<div id="toast" role="status"></div>
 <div id="load">Строю усадьбу…</div>
 <script>/*BUNDLE*/</script>
 </body></html>

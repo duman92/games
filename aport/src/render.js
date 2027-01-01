@@ -258,8 +258,12 @@ export class Soldier {
     this.body.position.y = hip + Math.abs(Math.cos(this.ph)) * 0.035 * a; const dir = Math.abs(fw) < 0.5 && Math.abs(sd) > 0.5 ? 0 : Math.sign(fw || 1);
     this.legs.forEach(([t, n], i) => { const w = i ? -s : s; t.rotation.x = w * (dir || 0.3) + k * (i ? 1.5 : 0.55) + (air ? 0.5 : 0); t.rotation.z = dir ? 0 : w * 0.5; n.rotation.x = -Math.max(0, -w * (dir || 1)) * 0.9 - a * 0.25 - k * (i ? 1.5 : 1.9) - (air ? 0.7 : 0); });
     this.up.rotation.x = pitch * 0.75 - 0.05 - k * 0.15; this.head.rotation.x = pitch * 0.25;
-    if (dead > 0) { const q = Math.min(1, dead / 0.45), e = q * q; this.body.rotation.x = deadDir * e * 1.5; this.body.position.y = hip * (1 - e) + 0.16 * e; this.up.rotation.x = 0; this.legs.forEach(([t, n], i) => { t.rotation.x = (i ? 0.35 : -0.1) * e; n.rotation.x = -0.4 * e * i; }); this.blob.visible = false; }
-    else { this.body.rotation.x = 0; this.blob.visible = !air; }
+    if (dead > 0) { const q = Math.min(1, dead / 0.45), e = q * q; this.body.rotation.x = deadDir * e * 1.5; this.body.position.y = hip * (1 - e) + 0.16 * e; this.up.rotation.x = 0; this.legs.forEach(([t, n], i) => { t.rotation.x = (i ? 0.35 : -0.1) * e; n.rotation.x = -0.4 * e * i; }); this.blob.visible = false; if (this.tg) this.tg.visible = false; }
+    else { this.body.rotation.x = 0; this.blob.visible = !air; if (this.tg) this.tg.visible = true; }
+  }
+  tag(text, col) { // имя живого товарища над головой
+    if (this.tg) { this.root.remove(this.tg); this.tg.material.map.dispose(); this.tg.material.dispose(); this.tg = null; } if (!text) return;
+    const t = tex(256, 64, g => { g.font = '700 34px Rubik, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 8; g.strokeStyle = 'rgba(30,16,12,.9)'; g.strokeText(text, 128, 32); g.fillStyle = col; g.fillText(text, 128, 32); }); this.tg = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false })); this.tg.scale.set(1.3, 0.325, 1); this.tg.position.y = 2.1; this.root.add(this.tg);
   }
   tint(l) { this.L += (l - this.L) * 0.2; this.mat.color.setScalar(this.L); }
 }
