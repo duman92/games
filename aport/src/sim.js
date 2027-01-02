@@ -2,7 +2,9 @@
 import * as W from './world.js';
 const { R } = W, rand = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); return a < 0 ? a + Math.PI : a - Math.PI; };
-export const NAMES = { ct: ['Барс', 'Беркут', 'Тулпар', 'Сункар', 'Гранит'], t: ['Филин', 'Кактус', 'Борода', 'Хмурый', 'Сапог'] };
+export const NAMES = { ct: ['Барс', 'Беркут', 'Тулпар', 'Сункар', 'Гранит', 'Кремень', 'Вихрь', 'Компас'], t: ['Филин', 'Кактус', 'Борода', 'Хмурый', 'Сапог', 'Шуруп', 'Лопух', 'Батон'] };
+export const botName = t => NAMES[t].find(n => !G.ents.some(e => e.team === t && e.name === n)) || NAMES[t][0];
+export const MAXB = 7, MAXH = 5;
 export const DIFF = {
   easy: { react: [0.75, 1.25], turn: 3.2, err: 0.085, settle: 1.1, head: 0, dmg: 0.5, pause: [0.5, 0.95], name: 'Легко' },
   normal: { react: [0.4, 0.7], turn: 5.5, err: 0.055, settle: 1.9, head: 0.12, dmg: 0.8, pause: [0.3, 0.6], name: 'Нормально' },
@@ -12,24 +14,26 @@ export const MAG = 30, RELOAD = 2.45, RATE = 0.1;
 export const G = { state: 'menu', ents: [], me: null, score: { ct: 0, t: 0 }, round: 0, t: 0, left: 0, goal: 5, diff: DIFF.normal, team: 'ct', roundTime: 120, hunt: false, hist: [] };
 let emit = () => { }; export const on = f => emit = f;
 
-function ent(id, team, name, bot) { return { id, team, name, bot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, lastShot: -9, pp: 0, py: 0, kills: 0, deaths: 0, stride: 0, dead: 0, deadDir: 1, step: 0, spot: 0, B: null, net: null, nt: null, pinY: Math.random() * 6 }; }
+function ent(id, team, name, bot) { return { id, team, name, bot, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, lastShot: -9, pp: 0, py: 0, kills: 0, deaths: 0, stride: 0, dead: 0, deadDir: 1, step: 0, spot: 0, B: null, net: null, nt: null, gone: false, pinY: Math.random() * 6 }; }
 export const eye = e => e.y + (e.duck ? W.EYE_DUCK : W.EYE_STAND);
-// humans: [{team, name, me}] — живые игроки; остальные места занимают боты. net у бойца — запись о госте по сети
-export function newMatch(team, diff, goal, auto, humans) {
-  G.client = false; G.me = null; const hs = humans || (auto ? [] : [{ team, name: 'Ты', me: true }]); G.ents = []; G.team = team; G.diff = DIFF[diff]; G.goal = goal; G.score = { ct: 0, t: 0 }; G.round = 0; G.hist = [];
-  for (const tm of ['ct', 't']) { const q = hs.filter(h => h.team === tm); for (let i = 0; i < 5; i++) { const h = q[i], e = ent(G.ents.length, tm, h ? h.name : NAMES[tm][i], !h); G.ents.push(e); if (h) { h.eid = e.id; if (h.me) G.me = e; else e.net = h; } } }
+// humans: [{team, name, me}] — живые игроки; bots: {ct, t} — сколько ботов добавить каждой команде. net у бойца — запись о госте по сети
+export function newMatch(team, diff, goal, bots, humans) {
+  G.client = false; G.me = null; G.bots = bots; G.hold = false; const hs = humans || [{ team, name: 'Ты', me: true }]; G.ents = []; G.team = team; G.diff = DIFF[diff]; G.goal = goal; G.score = { ct: 0, t: 0 }; G.round = 0; G.hist = [];
+  for (const tm of ['ct', 't']) { for (const h of hs) if (h.team === tm) { const e = ent(G.ents.length, tm, h.name, false); G.ents.push(e); h.eid = e.id; if (h.me) G.me = e; else e.net = h; } for (let i = 0; i < bots[tm]; i++) G.ents.push(ent(G.ents.length, tm, botName(tm), true)); }
   newRound();
 }
 export function brain(e) { return { path: null, pi: 0, think: Math.random() * 0.12, wait: 0, tgt: null, see: 0, react: 0, burst: 0, hold: 0, ex: 0, ey: 0, ext: 0, eyt: 0, on: 0, last: null, strafe: 0, strafeT: 0, crouch: false, stuck: 0, bx: e.x, bz: e.z, look: null, lookT: 0, jump: false, w: [rand(1, 2.6), rand(1, 2.6), rand(1, 2.2), rand(1, 2.2), rand(1, 1.6)], first: true, role: Math.random() }; }
 const fresh = (x, z, yaw) => ({ x, y: 0, z, ox: x, oy: 0, oz: z, vx: 0, vy: 0, vz: 0, yaw, pitch: 0, h: W.H_STAND, duck: false, ground: true, hp: 100, alive: true, ammo: MAG, reload: 0, next: 0, shots: 0, pp: 0, py: 0, dead: 0, step: 0, spot: 0, nt: null });
 export function newRound() {
-  G.round++; G.state = 'freeze'; G.t = 2.2; G.left = G.roundTime; G.hunt = false; const ord = { ct: [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5), t: [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5) }, n = { ct: 0, t: 0 };
-  for (const e of G.ents) {
-    const [x, z] = W.SPAWN[e.team][ord[e.team][n[e.team]++]]; Object.assign(e, fresh(x, z, e.team === 'ct' ? 0 : Math.PI));
-    if (e.bot) e.B = brain(e);
-  }
+  G.round++; G.state = 'freeze'; G.t = 2.2; G.left = G.roundTime; G.hunt = false; G.hold = !here('ct') || !here('t');
+  for (const t of ['ct', 't']) { const L = G.ents.filter(e => e.team === t && !e.gone), P = W.SPAWN[t].slice(0, Math.max(5, L.length)).sort(() => Math.random() - 0.5); L.forEach((e, i) => { Object.assign(e, fresh(...P[i % P.length], t === 'ct' ? 0 : Math.PI)); if (e.bot) e.B = brain(e); }); }
   emit('round');
 }
+export const here = t => G.ents.filter(e => e.team === t && !e.gone).length; // сколько бойцов в команде, считая погибших
+// живой игрок вышел, а ботов в его команде ноль: место пустует
+export function vanish(e) { e.gone = true; e.alive = false; e.hp = 0; e.net = e.nt = null; e.dead = 9; for (const q of G.ents) if (q.B && q.B.tgt === e) { q.B.tgt = null; q.B.see = 0; } check('left'); }
+export function appear(e) { const P = W.SPAWN[e.team], free = P.filter(p => !G.ents.some(q => q !== e && q.alive && Math.hypot(q.x - p[0], q.z - p[1]) < 1)); e.gone = false; Object.assign(e, fresh(...pick(free.length ? free : P), e.team === 'ct' ? 0 : Math.PI)); }
+export function addEnt(team, name) { const e = ent(G.ents.length, team, name, false); G.ents.push(e); appear(e); return e; }
 const alive = t => G.ents.filter(e => e.team === t && e.alive).length; export const aliveN = alive;
 function endRound(win, why) { G.state = 'end'; G.t = 4; G.win = win; G.why = why; if (win) { G.score[win]++; } G.hist.push(win || '-'); emit('end', win, why); }
 
@@ -73,7 +77,7 @@ function damage(v, a, dmg, head, dx, dz) {
   if (v.bot && v.hp > 0 && !v.B.tgt) { v.B.look = Math.atan2(-(a.x - v.x), -(a.z - v.z)); v.B.lookT = 1; v.B.last = { x: a.x, y: a.y, z: a.z, t: G.t2 }; v.B.wait = 0; v.B.path = null; }
   if (v.hp <= 0) { v.hp = 0; v.alive = false; v.dead = 0.001; v.deaths++; a.kills++; v.deadDir = (dx * -Math.sin(v.yaw) + dz * -Math.cos(v.yaw)) > 0 ? -1 : 1; for (const q of G.ents) if (q.B && q.B.tgt === v) { q.B.tgt = null; q.B.see = 0; } emit('kill', a, v, head); check(); }
 }
-function check() { if (G.state !== 'live') return; const c = alive('ct'), t = alive('t'); if (!c || !t) endRound(c ? 'ct' : t ? 't' : null, 'kill'); }
+function check(why = 'kill') { if (G.state !== 'live') return; const c = alive('ct'), t = alive('t'); if (!c || !t) endRound(c ? 'ct' : t ? 't' : null, why); }
 
 /* ============ БОТЫ ============ */
 const zone = n => n.y < -0.4 ? 0 : n.y > 2.8 ? 1 : n.x < -13 ? 2 : n.x > 13 ? 3 : 4;
@@ -136,7 +140,8 @@ function stride(e, dt) {
 /* ============ ШАГ ИГРЫ ============ */
 export function tick(dt, inp) { // inp: {x, z (вбок/вперёд -1..1), fire, jump, duck, walk}
   G.t2 = (G.t2 || 0) + dt; if (G.state === 'menu' || G.state === 'over') return;
-  if (G.state === 'freeze') { G.t -= dt; if (G.t <= 0) { G.state = 'live'; emit('go'); } }
+  if (G.state === 'freeze' && G.hold) { if (here('ct') && here('t')) { G.round--; newRound(); } }
+  else if (G.state === 'freeze') { G.t -= dt; if (G.t <= 0) { G.state = 'live'; emit('go'); } }
   else if (G.state === 'end') { G.t -= dt; if (G.t <= 0) { if (Math.max(G.score.ct, G.score.t) >= G.goal) { G.state = 'over'; emit('over'); return; } newRound(); } }
   else { G.left -= dt; if (!G.hunt && G.left < G.roundTime - 65) { G.hunt = true; emit('hunt'); for (const e of G.ents) if (e.B) e.B.wait = 0; } if (G.left <= 0) { const c = alive('ct'), t = alive('t'); endRound(c > t ? 'ct' : t > c ? 't' : null, 'time'); } }
   for (const e of G.ents) {
@@ -156,10 +161,11 @@ function follow(e, dt) { // гость у хозяина: плавно тяне�
 }
 /* ============ ГОСТЬ: считает только себя, остальных показывает по данным хозяина ============ */
 export function clientTick(dt, inp) {
-  G.t2 = (G.t2 || 0) + dt; if (G.state === 'menu' || G.state === 'over') return; if (G.state === 'live') G.left = Math.max(0, G.left - dt); else G.t = Math.max(0, G.t - dt);
+  G.t2 = (G.t2 || 0) + dt; if (G.state === 'menu' || G.state === 'over') return; if (G.state === 'live') G.left = Math.max(0, G.left - dt); else if (!G.hold) G.t = Math.max(0, G.t - dt);
   for (const e of G.ents) { if (e === G.me) { e.ox = e.x; e.oy = e.y; e.oz = e.z; } if (!e.alive) { e.dead += dt; continue; } if (e === G.me) own(e, dt, inp); else stride(e, dt); }
 }
 export function clientMatch(m) { // m: {id, ents:[[team,name]], goal, diff, round, score, st, left, t}
-  G.client = true; G.ents = m.ents.map(([t, n], i) => ent(i, t, n, false)); G.me = G.ents[m.id]; G.team = G.me.team; G.goal = m.goal; G.diff = DIFF[m.diff] || DIFF.normal; G.round = m.round; G.score = { ct: m.score[0], t: m.score[1] }; G.state = m.st; G.left = m.left; G.t = m.t; G.hunt = false;
+  G.client = true; G.ents = m.ents.map(([t, n], i) => ent(i, t, n, false)); G.me = G.ents[m.id]; G.team = G.me.team; G.goal = m.goal; G.diff = DIFF[m.diff] || DIFF.normal; G.round = m.round; G.score = { ct: m.score[0], t: m.score[1] }; G.state = m.st; G.left = m.left; G.t = m.t; G.hunt = false; G.hold = false;
 }
-export function clientRound(r, sp) { G.round = r; G.state = 'freeze'; G.t = 2.2; G.left = G.roundTime; G.hunt = false; G.ents.forEach((e, i) => Object.assign(e, fresh(...sp[i]))); emit('round'); }
+export function clientRound(r, sp) { G.round = r; G.state = 'freeze'; G.t = 2.2; G.left = G.roundTime; G.hunt = false; G.ents.forEach((e, i) => { if (sp[i]) { Object.assign(e, fresh(...sp[i])); e.gone = false; } else { e.gone = true; e.alive = false; } }); emit('round'); }
+export function clientAdd(team, name) { const e = ent(G.ents.length, team, name, false); G.ents.push(e); return e; }

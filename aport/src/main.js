@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as W from './world.js';
-import { G, on, newMatch, tick, clientTick, startReload, spreadOf, eye, aliveN, MAG, RELOAD, NAMES, wrap } from './sim.js';
+import { G, on, newMatch, tick, clientTick, startReload, spreadOf, eye, aliveN, here, MAXB, MAG, RELOAD, NAMES, wrap } from './sim.js';
 import { buildWorld, light, Soldier, FX, ViewModel, TEAM, SUN, MUZZLE } from './render.js';
 import * as SND from './audio.js';
 import * as NET from './net.js';
@@ -9,7 +9,7 @@ const N = NET.N, esc = t => String(t).replace(/[&<>"']/g, c => '&#' + c.charCode
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TOUCH = matchMedia('(pointer: coarse)').matches || /[?&]touch/.test(location.search);
 document.body.classList.toggle('touch', TOUCH);
-const set = Object.assign({ team: 'ct', diff: 'easy', goal: 5, sens: 1, vol: 0.9, auto: false, name: '' }, (() => { try { return JSON.parse(localStorage.getItem('aport') || '{}'); } catch (e) { return {}; } })());
+const set = Object.assign({ team: 'ct', diff: 'easy', goal: 5, sens: 1, vol: 0.9, auto: false, name: '', own: 4, foe: 5, bct: 4, bt: 4 }, (() => { try { return JSON.parse(localStorage.getItem('aport') || '{}'); } catch (e) { return {}; } })());
 const save = () => { try { localStorage.setItem('aport', JSON.stringify(set)); } catch (e) { } };
 
 /* ================= ГРАФИКА ================= */
@@ -72,7 +72,7 @@ function onEvent(t, a) {
   } else if (t === 'round') { speedup = 1; fx.clear(); $('dead').classList.add('hide'); hud.classList.remove('ghost'); $('boost').classList.remove('on'); banner('Раунд ' + G.round, G.round > 1 && N.role ? '' : G.me ? (G.team === 'ct' ? 'Выбей банду из усадьбы' : 'Не отдавай усадьбу спецназу') : '', G.team, 2); inp.duck = false; $('bDuck').classList.remove('on'); vm.set(G.team); $('bar').classList.remove('hide'); }
   else if (t === 'go') SND.play('start', 0.4);
   else if (t === 'hunt') banner('', 'Все идут искать врага', G.team, 2.2);
-  else if (t === 'end') { const [w, why] = a; banner(w ? TEAM[w].name + (w === 'ct' ? ' победил' : ' победили') : 'Ничья', why === 'time' ? 'Время вышло, считаем живых' : 'Вся команда выбита', w, 3.8); SND.play(w === G.team ? 'win' : 'lose', 0.5); speedup = 1; }
+  else if (t === 'end') { const [w, why] = a; banner(w ? TEAM[w].name + (w === 'ct' ? ' победил' : ' победили') : 'Ничья', why === 'time' ? 'Время вышло, считаем живых' : why === 'left' ? 'Соперник вышел из игры' : 'Вся команда выбита', w, 3.8); SND.play(w === G.team ? 'win' : 'lose', 0.5); speedup = 1; }
   else if (t === 'over') over();
 }
 let bt = 0; function banner(h, p, team, sec) { const b = $('ban'); b.querySelector('b').textContent = h; b.querySelector('span').textContent = p; b.style.setProperty('--c', team ? TEAM[team].col : '#fff'); b.classList.add('on'); clearTimeout(bt); bt = setTimeout(() => b.classList.remove('on'), sec * 1000); }
@@ -123,41 +123,45 @@ const scr = id => { for (const s of document.querySelectorAll('.scr')) s.classLi
 const segs = []; function seg(id, key) { const el = $(id); const upd = () => { for (const b of el.children) b.classList.toggle('on', String(set[key]) === b.dataset.v); }; el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; set[key] = v === 'true' ? true : v === 'false' ? false : isNaN(v) ? v : +v; save(); segs.forEach(f => f()); }); segs.push(upd); upd(); }
 seg('teams', 'team'); seg('diffs2', 'diff'); seg('goals2', 'goal'); seg('diffs', 'diff'); seg('goals', 'goal'); seg('autos', 'auto');
 for (const [id, k] of [['sens', 'sens'], ['vol', 'vol'], ['sens2', 'sens'], ['vol2', 'vol']]) { const r = $(id); r.value = set[k]; r.addEventListener('input', () => { set[k] = +r.value; for (const j of [id.replace('2', ''), id.replace('2', '') + '2']) $(j).value = r.value; if (k === 'vol') SND.setVol(set.vol); save(); }); }
-function go() { SND.unlock(); SND.setVol(set.vol); NET.leave(); spawnModels(); newMatch(set.team, set.diff, set.goal); enterFight(); }
+function go() { SND.unlock(); SND.setVol(set.vol); if (!set.foe) { $('mNote').textContent = 'Добавь хотя бы одного бота против себя'; return; } NET.leave(); const o = set.team === 'ct' ? 't' : 'ct'; newMatch(set.team, set.diff, set.goal, { [set.team]: set.own, [o]: set.foe }); spawnModels(); enterFight(); }
 function enterFight() { tags(); $('netBar').classList.toggle('hide', !N.role); scr(null); paused = false; $('feed').textContent = ''; lock(); last = performance.now(); acc = 0; keepAwake(); }
 function pause() { if (paused) return; paused = true; inp.fire = inp.jump = false; inp.x = inp.z = 0; tch.clear(); stick.classList.remove('on'); for (const b of document.querySelectorAll('.down')) b.classList.remove('down'); table($('pTab')); $('pNet').classList.toggle('hide', !N.role); $('pNet').textContent = N.role ? `Комната ${N.code}. Бой продолжается, пока открыто это окно.` + (N.role === 'guest' ? ` Задержка ${N.ping} мс.` : '') : ''; $('toMenu').textContent = N.role === 'host' ? 'В комнату' : N.role ? 'Выйти' : 'В меню'; scr('pause'); if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { SND.unlock(); scr(null); paused = false; last = performance.now(); acc = 0; lock(); keepAwake(); }
 function menu() { if (N.role === 'host' && N.code && N.started) { NET.toRoom(); return; } NET.leave(); G.state = 'menu'; paused = true; scr('menu'); for (const s of sold) s.root.visible = false; }
 function over() { paused = true; const w = G.score.ct > G.score.t ? 'ct' : 't', me = w === G.team; $('oT').textContent = me ? 'Победа!' : 'Поражение'; $('oS').textContent = `${TEAM.ct.name} ${G.score.ct} : ${G.score.t} ${TEAM.t.name}`; $('over').style.setProperty('--c', TEAM[w].col); table($('oTab')); $('again').classList.toggle('hide', N.role === 'guest'); $('oWait').classList.toggle('hide', N.role !== 'guest'); $('toMenu2').textContent = N.role === 'host' ? 'В комнату' : N.role ? 'Выйти' : 'В меню'; scr('over'); if (document.pointerLockElement) document.exitPointerLock(); }
-function table(el) { const row = e => `<tr class="${e === G.me ? 'me' : ''}${e.alive ? '' : ' x'}"><td>${esc(e.name)}${N.role && (e.net || e.human || e === G.me) ? ' <s>игрок</s>' : ''}</td><td>${e.kills}</td><td>${e.deaths}</td></tr>`; el.innerHTML = ['ct', 't'].map(t => `<table style="--c:${TEAM[t].col}"><thead><tr><th>${TEAM[t].name} · ${G.score[t]}</th><th>Убил</th><th>Погиб</th></tr></thead><tbody>${G.ents.filter(e => e.team === t).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map(row).join('')}</tbody></table>`).join(''); }
+function table(el) { const row = e => `<tr class="${e === G.me ? 'me' : ''}${e.alive ? '' : ' x'}"><td>${esc(e.name)}${N.role && (e.net || e.human || e === G.me) ? ' <s>игрок</s>' : ''}</td><td>${e.kills}</td><td>${e.deaths}</td></tr>`; el.innerHTML = ['ct', 't'].map(t => `<table style="--c:${TEAM[t].col}"><thead><tr><th>${TEAM[t].name} · ${G.score[t]}</th><th>Убил</th><th>Погиб</th></tr></thead><tbody>${G.ents.filter(e => e.team === t && !e.gone).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths).map(row).join('')}</tbody></table>`).join(''); }
 function board(s) { if (s) table($('tab')); $('tab').classList.toggle('hide', !s); }
 $('play').addEventListener('click', go); $('again').addEventListener('click', () => N.role === 'host' ? netStart() : go()); $('toMenu').addEventListener('click', menu); $('toMenu2').addEventListener('click', menu); $('cont').addEventListener('click', resume);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G.state !== 'menu' && G.state !== 'over') pause(); SND.suspend(); } else { NET.wake(); last = performance.now(); } });
 let wl = null; function keepAwake() { if (!wl && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wl = l; l.addEventListener('release', () => wl = null); }).catch(() => { }); }
-function spawnModels() { if (sold.length) for (const s of sold) { scene.remove(s.root); s.mat.dispose(); } sold = []; for (const t of ['ct', 't']) for (let i = 0; i < 5; i++) sold.push(new Soldier(scene, t)); }
-function tags() { for (const e of G.ents) sold[e.id].tag(N.role && e !== G.me && (e.net || e.human) && e.team === G.team ? e.name : '', TEAM[e.team].col); }
+function spawnModels() { for (const s of sold) { scene.remove(s.root); s.mat.dispose(); } sold = []; growModels(); }
+function growModels() { while (sold.length < G.ents.length) sold.push(new Soldier(scene, G.ents[sold.length].team)); }
+function tags() { for (const e of G.ents) if (sold[e.id]) sold[e.id].tag(N.role && e !== G.me && (e.net || e.human) && e.team === G.team ? e.name : '', TEAM[e.team].col); }
 
 /* ================= ИГРА ПО СЕТИ ================= */
+// счётчики ботов: своя и чужая команда в одиночной игре, обе команды в комнате
+for (const k of ['own', 'foe', 'bct', 'bt']) { const el = $('s_' + k), out = el.querySelector('b'), lim = v => clamp(Math.round(+v) || 0, 0, MAXB), upd = () => { set[k] = lim(set[k]); out.textContent = set[k]; const [a, b] = el.querySelectorAll('button'); a.disabled = set[k] <= 0; b.disabled = set[k] >= MAXB; $('fmt').textContent = (set.own + 1) + '×' + set.foe; $('mNote').textContent = ''; }; el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; set[k] = lim(set[k] + +b.dataset.d); save(); upd(); if (k === 'bct') NET.setBots('ct', set.bct); if (k === 'bt') NET.setBots('t', set.bt); }); upd(); }
 const nameIn = $('nName'), codeIn = $('nCode'); nameIn.value = set.name; nameIn.addEventListener('input', () => { set.name = nameIn.value; save(); });
 const myName = () => { if (!nameIn.value.trim()) { nameIn.focus(); note('Сначала напиши своё имя'); return null; } return NET.clean(nameIn.value); }, note = t => { $('nNote').textContent = t; };
 codeIn.addEventListener('input', () => { codeIn.value = codeIn.value.replace(/\D/g, '').slice(0, 4); });
 $('toNet').addEventListener('click', () => { SND.unlock(); note(''); scr('net'); }); $('nBack').addEventListener('click', () => { NET.leave(); scr('menu'); });
-$('nHost').addEventListener('click', () => { const n = myName(); if (n) { SND.unlock(); NET.host(n, set.team); } });
+$('nHost').addEventListener('click', () => { const n = myName(); if (n) { SND.unlock(); NET.setBots('ct', set.bct); NET.setBots('t', set.bt); NET.host(n, set.team); } });
 $('nJoin').addEventListener('click', () => { const n = myName(); if (!n) return; if (codeIn.value.length !== 4) { codeIn.focus(); note('Код состоит из 4 цифр'); return; } SND.unlock(); NET.join(codeIn.value, n, set.team); });
 $('lLeave').addEventListener('click', () => { NET.leave(); scr('net'); note(''); }); $('lGo').addEventListener('click', netStart);
 for (const t of ['ct', 't']) $('l_' + t).addEventListener('click', () => { set.team = t; save(); segs.forEach(f => f()); NET.myTeam(t); });
 const link = () => location.origin + location.pathname + '#' + N.code;
 $('lShare').addEventListener('click', async () => { try { if (navigator.share) await navigator.share({ title: 'Апорт 5×5', text: 'Заходи в игру, код ' + N.code, url: link() }); else { await navigator.clipboard.writeText(link()); $('lShare').textContent = 'Ссылка скопирована'; setTimeout(() => $('lShare').textContent = 'Отправить ссылку', 1800); } } catch (e) { } });
-function netStart() { SND.unlock(); SND.setVol(set.vol); spawnModels(); NET.begin(set.diff, set.goal); $('feed').textContent = ''; enterFight(); }
+function netStart() { SND.unlock(); SND.setVol(set.vol); NET.setBots('ct', set.bct); NET.setBots('t', set.bt); if (!NET.begin(set.diff, set.goal)) { const t = NET.empty(); toast('В команде «' + TEAM[t].name + '» никого нет. Добавь бота или позови игрока'); return; } spawnModels(); $('feed').textContent = ''; enterFight(); }
 let qrFor = ''; function showLobby() {
   if (G.state !== 'menu' && N.started) { tags(); return; } const h = N.role === 'host'; $('lCode').textContent = N.code; if (qrFor !== N.code) { qrFor = N.code; $('lQr').innerHTML = NET.qr(link()); }
-  for (const t of ['ct', 't']) { const el = $('l_' + t), P = N.players.filter(p => p.team === t); el.innerHTML = `<b>${TEAM[t].name}</b>` + P.map(p => `<span class="${p.me || N.players.indexOf(p) === N.me && !h ? 'me' : ''}">${esc(p.name)}${p.me || p.host ? ' <s>хозяин</s>' : ''}</span>`).join('') + `<small>${P.length < 5 ? '+ ботов: ' + (5 - P.length) : 'мест нет'}</small>`; }
-  $('lHost').classList.toggle('hide', !h); $('lWait').classList.toggle('hide', h); paused = true; scr('lobby');
+  for (const t of ['ct', 't']) { const el = $('l_' + t), P = N.players.filter(p => p.team === t); el.innerHTML = `<b>${TEAM[t].name}</b>` + P.map(p => `<span class="${p.me || N.players.indexOf(p) === N.me && !h ? 'me' : ''}">${esc(p.name)}${p.me || p.host ? ' <s>хозяин</s>' : ''}</span>`).join('') + `<small>+ ботов: ${N.bots[t]}, всего ${P.length + N.bots[t]}</small>`; }
+  $('lHost').classList.toggle('hide', !h); $('lBots').classList.toggle('hide', !h); $('lWait').classList.toggle('hide', h); paused = true; scr('lobby');
 }
-let toastT = 0; NET.init({
+let toastT = 0; function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2800); }
+NET.init({
   wait: t => { note(t); $('net').classList.add('busy'); }, fail: (t) => { $('net').classList.remove('busy'); if (G.state !== 'menu') { G.state = 'menu'; paused = true; for (const s of sold) s.root.visible = false; if (document.pointerLockElement) document.exitPointerLock(); } scr('net'); note(t); },
   lobby: () => { $('net').classList.remove('busy'); showLobby(); }, room: () => { paused = true; for (const s of sold) s.root.visible = false; showLobby(); }, started: () => { SND.setVol(set.vol); spawnModels(); $('feed').textContent = ''; enterFight(); onEvent('round', []); if (!G.me.alive) { view.pick(); $('dead').classList.remove('hide'); $('boost').classList.add('hide'); hud.classList.add('ghost'); } },
-  event: (t, a, q) => { if (N.role === 'host') NET.relay(t, a); onEvent(t, a); }, seat: () => tags(), toast: t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 2600); }
+  event: (t, a, q) => { if (N.role === 'host') NET.relay(t, a); onEvent(t, a); }, seat: () => tags(), grow: growModels, toast
 });
 addEventListener('hashchange', fromLink); function fromLink() { const m = /^#(\d{4})$/.exec(location.hash); if (!m || N.role) return; codeIn.value = m[1]; scr('net'); note('Код уже вписан. Напиши имя и жми «Войти».'); }
 
@@ -166,8 +170,8 @@ let last = performance.now(), acc = 0, slow = 0, frames = 0, menuT = 0, lampT = 
 const put = (id, v) => { if (H[id] !== v) { H[id] = v; $(id).textContent = v; } };
 function hudTick(dt, me) {
   const v = me && me.alive ? me : view.e; if (!v) return; put('hp', Math.ceil(v.hp)); put('am', v.reload > 0 ? '…' : v.ammo); $('hpb').style.transform = `scaleX(${v.hp / 100})`; $('amb').style.transform = `scaleX(${v.reload > 0 ? 1 - v.reload / RELOAD : v.ammo / MAG})`; $('ambx').classList.toggle('low', v.ammo <= 8 && v.reload <= 0);
-  put('sCt', G.score.ct); put('sT', G.score.t); const s = Math.max(0, Math.ceil(G.state === 'freeze' ? G.t : G.left)); put('time', G.state === 'freeze' ? '0:0' + s : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
-  for (const t of ['ct', 't']) { const n = aliveN(t), id = 'a' + t; if (H[id] !== n) { H[id] = n; $(id).innerHTML = Array.from({ length: 5 }, (_, i) => `<i class="${i < n ? '' : 'x'}"></i>`).join(''); } }
+  put('sCt', G.score.ct); put('sT', G.score.t); const s = Math.max(0, Math.ceil(G.state === 'freeze' ? G.t : G.left)); put('time', G.hold ? '–:––' : G.state === 'freeze' ? '0:0' + s : `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`);
+  for (const t of ['ct', 't']) { const n = aliveN(t), c = here(t), id = 'a' + t, k = n + '/' + c; if (H[id] !== k) { H[id] = k; $(id).classList.toggle('many', c > 6); $(id).innerHTML = Array.from({ length: c }, (_, i) => `<i class="${i < n ? '' : 'x'}"></i>`).join(''); } }
   const px = innerHeight / 2 / Math.tan(cam.fov * Math.PI / 360), gap = me && me.alive ? Math.max(4, Math.tan(spreadOf(me)) * px * 0.8) : 6; $('cross').style.setProperty('--g', gap.toFixed(1) + 'px'); $('cross').classList.toggle('hide', !(me && me.alive));
   hitT -= dt; $('hm').className = hitT > 0 ? (mark === 2 ? 'on head' : 'on') : ''; hurtT = Math.max(0, hurtT - dt * 1.3); $('hurt').style.opacity = hurtT * 0.75; if (me) $('dir').style.cssText = `opacity:${hurtT};transform:translate(-50%,-50%) rotate(${-wrap(hurtA - me.yaw)}rad)`; if (me && !me.alive && view.e) put('spec', 'Смотришь за: ' + view.e.name);
 }
@@ -183,7 +187,7 @@ function render(dt) {
     if (paused) { inp.x = inp.z = 0; inp.fire = inp.jump = false; } else if (!TOUCH) { inp.x = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); inp.z = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); inp.jump = !!keys.Space; inp.duck = !!(keys.ControlLeft || keys.KeyC); inp.walk = !!keys.ShiftLeft; }
     const humans = N.role === 'host' && G.state === 'live' && !G.ents.some(e => !e.bot && e.alive); acc += dt * (humans ? 3 : speedup); let n = 0; while (acc >= T && n++ < 12) { const fire = inp.fire || (!paused && set.auto && me && me.alive && G.state === 'live' && foeAtCross(0.006)); (N.role === 'guest' ? clientTick : tick)(T, fire === inp.fire ? inp : { ...inp, fire: true }); acc -= T; if (paused && !N.role) break; } if (n >= 12) acc = 0;
   }
-  if (N.role) { NET.pump(dt); $('lost').classList.toggle('hide', !(N.role === 'guest' && N.started && performance.now() - N.lastSnap > 1500)); }
+  if (N.role) { NET.pump(dt); $('lost').classList.toggle('hide', !(N.role === 'guest' && N.started && performance.now() - N.lastSnap > 1500)); $('hold').classList.toggle('hide', !(N.started && G.hold && act0())); }
   const k = clamp(acc / T, 0, 1), L = (a, b) => a + (b - a) * k, act = G.state !== 'menu';
   let first = false;
   if (act && me && me.alive) { first = true; cam.position.set(L(me.ox ?? me.x, me.x), L(me.oy ?? me.y, me.y) + (view.ey = (view.ey ?? 1.62) + ((me.duck ? W.EYE_DUCK : W.EYE_STAND) - (view.ey ?? 1.62)) * Math.min(1, dt * 14)) - me.step, L(me.oz ?? me.z, me.z)); cam.rotation.set(me.pitch + me.pp, me.yaw + me.py, 0); view.e = null; }
@@ -191,7 +195,7 @@ function render(dt) {
   else { menuT += dt; const a = 2.5 + Math.sin(menuT * 0.06) * 0.75; cam.position.set(Math.cos(a) * -24 + 1, 5.2, Math.sin(a) * 25 + 2); cam.lookAt(0, 3, 0); }
   // бойцы
   lampT -= dt; const relight = lampT <= 0; if (relight) lampT = 0.12;
-  if (act) for (const e of G.ents) { const s = sold[e.id]; s.root.visible = !(e === me && first) && !(e === me && !e.alive && e.dead > 6); if (relight) { const l = light(e.x, e.y + 1.1, e.z, 0, 1, 0), v = (l[0] + l[1] + l[2]) / 3; s.target = clamp(v * 1.05 + 0.12, 0.38, 1.25); } s.tint(s.target || 1); s.flashT = (s.flashT || 0) - dt; s.flash.visible = s.flashT > 0 && e.alive; s.pose(L(e.ox ?? e.x, e.x), L(e.oy ?? e.y, e.y) - e.step, L(e.oz ?? e.z, e.z), e.yaw, e.pitch, e.vx, e.vz, e.duck, !e.ground, paused && !N.role ? 0 : dt * speedup, e.dead, e.deadDir); }
+  if (act) for (const e of G.ents) { const s = sold[e.id]; s.root.visible = !e.gone && !(e === me && first) && !(e === me && !e.alive && e.dead > 6); if (relight) { const l = light(e.x, e.y + 1.1, e.z, 0, 1, 0), v = (l[0] + l[1] + l[2]) / 3; s.target = clamp(v * 1.05 + 0.12, 0.38, 1.25); } s.tint(s.target || 1); s.flashT = (s.flashT || 0) - dt; s.flash.visible = s.flashT > 0 && e.alive; s.pose(L(e.ox ?? e.x, e.x), L(e.oy ?? e.y, e.y) - e.step, L(e.oz ?? e.z, e.z), e.yaw, e.pitch, e.vx, e.vz, e.duck, !e.ground, paused && !N.role ? 0 : dt * speedup, e.dead, e.deadDir); }
   fx.tick(paused && act && !N.role ? 0 : dt); rdr.clear(); rdr.render(scene, cam);
   if (first) { const s = sold[me.id]; vm.L += ((s.target || 1) - vm.L) * 0.15; vm.tick(paused ? 0 : dt, Math.hypot(me.vx, me.vz), me.ground, dYaw, dPitch, me.reload > 0 ? 1 - me.reload / RELOAD : -1, cam.aspect); rdr.clearDepth(); rdr.render(vm.scene, vm.cam); } dYaw = dPitch = 0;
   if (act) { hudTick(dt, me); if (relight && (first || view.e)) drawMini(first ? me : view.e); }
@@ -200,6 +204,6 @@ function render(dt) {
 /* ================= ЗАПУСК ================= */
 setTimeout(() => {
   const t0 = performance.now(); W.buildNav(); const tris = buildWorld(scene); fx = new FX(scene); vm = new ViewModel(); buildMini(); pr = Math.min(maxPr, TOUCH ? 1.4 : maxPr); resize(); scr('menu'); fromLink(); $('load').remove(); window.__ready = Math.round(performance.now() - t0); window.__tris = tris;
-  if (/[?&]debug/.test(location.search)) window.__g = { G, W, view, inp, set, cam, rdr, render, tick, go, pause, newMatch, spawnModels, scene, vm, sold, SND, NET, foeAtCross, auto: () => { spawnModels(); newMatch('ct', 'normal', 5, true); scr(null); paused = false; } };
+  if (/[?&]debug/.test(location.search)) window.__g = { G, W, view, inp, set, cam, rdr, render, tick, go, pause, newMatch, spawnModels, scene, vm, sold, SND, NET, foeAtCross, get sold2() { return sold; }, auto: () => { newMatch('ct', 'normal', 5, { ct: 5, t: 5 }, []); spawnModels(); scr(null); paused = false; } };
   requestAnimationFrame(frame);
 }, 60);
